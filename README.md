@@ -134,8 +134,6 @@ The log of problems RFDeck noticed on its own, each with the audio that proves i
   Mark the empty ones as not in use and they produce no channel at all: no card,
   no mic-check row, no dropout or battery alerts. Per slot, so switching off an
   empty half of a two-channel unit does not take the working mic with it
-- **Addresses to leave alone** — Settings → Network takes a list of addresses,
-  CIDR ranges or spans that discovery never touches
 - Sort and filter by name, status, IP, location, or model
 - Hardware types: Receivers, IEM Transmitters 🚧 *— Antenna Distributors and Network
   Gear not yet modelled*
