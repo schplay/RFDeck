@@ -1,6 +1,7 @@
 import net from 'net';
 import { EventEmitter } from 'events';
 import { log } from '../../logger';
+import { Backoff } from '../backoff';
 import {
   HardwareClient, DeviceStateTree, ReceiverState,
 } from '../HardwareClient';
@@ -51,7 +52,13 @@ const REFRESH_INTERVAL_MS = 30_000;
 /** A device that has said nothing at all for this long is not there. */
 const SILENCE_TIMEOUT_MS = 15_000;
 
-const RECONNECT_DELAY_MS = 5_000;
+/**
+ * Reconnecting to a device that isn't there doubles from five seconds to a
+ * minute, so one switched off, or an address now held by something else, isn't
+ * knocked on every five seconds for as long as RFDeck runs.
+ */
+const RECONNECT_MIN_MS = 5_000;
+const RECONNECT_MAX_MS = 60_000;
 
 export class ShureClient extends EventEmitter implements HardwareClient {
   readonly ip: string;
@@ -67,6 +74,7 @@ export class ShureClient extends EventEmitter implements HardwareClient {
 
   private refreshTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private readonly reconnectBackoff = new Backoff(RECONNECT_MIN_MS, RECONNECT_MAX_MS);
   private silenceTimer: NodeJS.Timeout | null = null;
 
   /** Accumulated per-channel state, since telemetry arrives a field at a time. */
@@ -141,6 +149,7 @@ export class ShureClient extends EventEmitter implements HardwareClient {
 
     socket.on('connect', () => {
       this.connected = true;
+      this.reconnectBackoff.reset();
       this.buffer = '';
       log.info(`[Shure] Connected to ${this.ip}:${this.port} (${this.spec.label}, ${this.channelCount}ch)`);
       this.emit('connected');
@@ -202,7 +211,7 @@ export class ShureClient extends EventEmitter implements HardwareClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connect();
-    }, RECONNECT_DELAY_MS);
+    }, this.reconnectBackoff.next());
   }
 
   /**

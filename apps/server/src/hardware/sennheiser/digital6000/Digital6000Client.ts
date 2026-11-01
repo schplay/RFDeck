@@ -1,6 +1,7 @@
 import dgram from 'dgram';
 import { EventEmitter } from 'events';
 import { log } from '../../../logger';
+import { Backoff } from '../../backoff';
 import { HardwareClient, DeviceStateTree, ReceiverState } from '../../HardwareClient';
 import {
   SSC_PORT, RENEW_INTERVAL_MS,
@@ -25,7 +26,13 @@ import {
 /** A device that has said nothing for this long is not there. */
 const SILENCE_TIMEOUT_MS = 15_000;
 
-const RECONNECT_DELAY_MS = 5_000;
+/**
+ * Reconnecting to a device that isn't there doubles from five seconds to a
+ * minute, so one switched off, or an address now held by something else, isn't
+ * knocked on every five seconds for as long as RFDeck runs.
+ */
+const RECONNECT_MIN_MS = 5_000;
+const RECONNECT_MAX_MS = 60_000;
 
 export class Digital6000Client extends EventEmitter implements HardwareClient {
   readonly ip: string;
@@ -38,6 +45,7 @@ export class Digital6000Client extends EventEmitter implements HardwareClient {
   private renewTimer: NodeJS.Timeout | null = null;
   private silenceTimer: NodeJS.Timeout | null = null;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private readonly reconnectBackoff = new Backoff(RECONNECT_MIN_MS, RECONNECT_MAX_MS);
 
   /** Accumulated state, since a datagram carries only what changed. */
   private channels = new Map<string, ReceiverState>();
@@ -134,7 +142,7 @@ export class Digital6000Client extends EventEmitter implements HardwareClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.open();
-    }, RECONNECT_DELAY_MS);
+    }, this.reconnectBackoff.next());
   }
 
   /**
@@ -172,6 +180,7 @@ export class Digital6000Client extends EventEmitter implements HardwareClient {
 
     if (!this.connected) {
       this.connected = true;
+      this.reconnectBackoff.reset();
       log.info(`[D6000] Connected to ${this.ip}:${this.port} (${this.channelList.length}ch)`);
       this.emit('connected');
     }

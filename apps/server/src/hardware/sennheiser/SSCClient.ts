@@ -3,6 +3,7 @@ import https from 'https';
 import dgram from 'dgram';
 import { EventEmitter } from 'events';
 import { log } from '../../logger';
+import { Backoff } from '../backoff';
 
 // Endpoint candidates tried in order on first connection.
 // SSCv2 (EW-DX firmware ≥ 4.0): HTTPS on port 443, REST at /api/ssc/version
@@ -17,6 +18,11 @@ const PROBE_CANDIDATES = [
 ] as const;
 
 type Scheme = 'https' | 'http';
+
+/** Connection failures that mean nobody is listening, whatever the path. */
+const UNREACHABLE = new Set([
+  'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EHOSTDOWN', 'ETIMEDOUT', 'ECONNABORTED',
+]);
 
 export class SSCClient extends EventEmitter {
   public ip: string;
@@ -82,6 +88,20 @@ export class SSCClient extends EventEmitter {
    */
   private authRejectedAt = 0;
   private static readonly AUTH_RETRY_MS = 60_000;
+
+  /**
+   * How long to leave an unreachable device before trying it again.
+   *
+   * The client polls every 250 ms, and with no connection every poll was a
+   * probe of up to five URLs: twenty requests a second, for as long as the
+   * device stayed away. A receiver switched off is only wasted traffic; an
+   * address DHCP has since given to something else (a printer, a TV, a
+   * lighting node) takes those twenty requests a second for as long as RFDeck
+   * runs. Doubling from two seconds to a minute finds a receiver that comes
+   * back within a minute and leaves the address alone otherwise.
+   */
+  private readonly offlineBackoff = new Backoff(2_000, 60_000);
+  private nextAttemptAt = 0;
 
   // Liveness, as distinct from data.
   //
@@ -264,6 +284,9 @@ export class SSCClient extends EventEmitter {
           );
         }
         lastErr = err;
+        // Nothing accepted the connection, so no other path on this port can
+        // answer either: stop here rather than knock four more times.
+        if (!err.response && UNREACHABLE.has(err.code)) break;
       }
     }
     throw lastErr;
@@ -1174,6 +1197,8 @@ export class SSCClient extends EventEmitter {
 
   private async poll() {
     if (this.polling) return;
+    // Not connected, and the last attempt failed: wait out the backoff.
+    if (this.activeUrl === null && Date.now() < this.nextAttemptAt) return;
 
     // Stop presenting a credential the device has already refused.
     //
@@ -1296,6 +1321,8 @@ export class SSCClient extends EventEmitter {
 
       this.failCount = 0;
       this.disconnectSignaled = false;
+      this.offlineBackoff.reset();
+      this.nextAttemptAt = 0;
       if (this.authRejectedAt) {
         this.authRejectedAt = 0;
         log.info(`[SSCClient] ${this.ip} accepted the credential — back to normal polling`);
@@ -1311,6 +1338,7 @@ export class SSCClient extends EventEmitter {
       }
     } catch (err: any) {
       const reason = (err.code ?? err.message ?? 'unknown') as string;
+      this.nextAttemptAt = Date.now() + this.offlineBackoff.next();
 
       if (this.isConnected) {
         this.isConnected          = false;
@@ -1339,8 +1367,11 @@ export class SSCClient extends EventEmitter {
           this.disconnectSignaled = true;
           this.emit('disconnected', reason);
         }
-        if (this.failCount % 120 === 0) {
-          log.debug(`[SSCClient] ${this.ip}:${this.port} still unreachable (${Math.round(this.failCount * 500 / 1000)}s)`);
+        if (this.failCount % 10 === 0) {
+          log.debug(
+            `[SSCClient] ${this.ip}:${this.port} still unreachable after ${this.failCount} attempts; ` +
+            `next in ${this.offlineBackoff.delayMs / 1000}s`,
+          );
         }
       }
     } finally {
