@@ -197,10 +197,12 @@ describe('what a sweep costs the network', () => {
     // For comparison, the behaviour this replaced: 131,068 datagrams at 25,600
     // packets a second, and 65,534 ARP broadcasts, every twenty seconds.
     expect(cost.datagrams).toBeLessThan(5_000);
-    expect(cost.peakPacketsPerSecond).toBeLessThan(2_000);
+    // One shared ceiling for everything a sweep sends, so the ARP it causes
+    // stays a trickle rather than a burst.
+    expect(cost.peakPacketsPerSecond).toBeLessThanOrEqual(100);
     expect(cost.arpRequests).toBeLessThan(2_500);
-    // And it finishes, so nothing is tempted to speed it up again.
-    expect(cost.seconds).toBeLessThan(10);
+    // And it still finishes in a couple of minutes, inside its guard.
+    expect(cost.seconds).toBeLessThan(120);
   });
 
   it('cannot be made unbounded by the netmask, which is what happened before', async () => {

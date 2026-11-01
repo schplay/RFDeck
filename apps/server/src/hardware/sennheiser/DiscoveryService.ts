@@ -11,6 +11,7 @@ import { probeShure, describeIdentity, logIdentity } from '../shure/probe';
 import { probeSscUdp } from './digital6000/probe';
 import { isDigital6000, SSC_PORT as D6000_PORT } from './digital6000/protocol';
 import { log } from '../../logger';
+import { SendPacer } from '../backoff';
 import { IgnoreRule, parseIgnoreList, isIgnored } from './discoveryIgnore';
 
 export interface DiscoveredDevice {
@@ -110,7 +111,11 @@ const HOST_PROBE_CONCURRENCY = 64;
 const SCAN_GUARD_FLOOR_MS = 180_000;
 
 export function scanGuardMs(addressCount: number): number {
-  const worstCase = Math.ceil(addressCount / HOST_PROBE_CONCURRENCY) * HOST_PROBE_TIMEOUT_MS;
+  const worstCase = Math.max(
+    Math.ceil(addressCount / HOST_PROBE_CONCURRENCY) * HOST_PROBE_TIMEOUT_MS,
+    // The pacer alone takes this long to let one connect per address out.
+    Math.ceil((addressCount / DISCOVERY_PACKETS_PER_SECOND) * 1000),
+  );
   return Math.max(SCAN_GUARD_FLOOR_MS, worstCase * 2);
 }
 
@@ -120,16 +125,24 @@ export function scanGuardMs(addressCount: number): number {
 // is asked to do.
 const MCP_PROBE = 'Push 5 500 3';
 
-// How many addresses are probed before pausing to let the UDP send buffer drain.
-// Without a pause a large sweep overflows the socket and most probes are
-// discarded before reaching the wire, which reads as a network with no receivers
-// on it.
-// 32 addresses is 64 datagrams, so this is about 1,300 packets a second. The old
-// 256/20 ms was 25,600 — chosen to make a /16 sweep finish, which is a goal that
-// should never have existed. With the sweep now bounded to the rig's own /24s, the
-// slower rate costs a second or two and leaves the network alone.
-const UDP_PROBE_BATCH = 32;
-const UDP_PROBE_PAUSE_MS = 50;
+/**
+ * The most packets a second discovery's sweeps put on the wire, UDP probes and
+ * TCP connects together.
+ *
+ * Pacing used to be per kind and per batch: 32 addresses then a 50 ms pause
+ * for UDP (about 1,300 packets a second), and 64 connects at a time for TCP,
+ * which on a LAN where empty addresses refuse at once is well over a thousand
+ * a second. Each packet to an address where nothing lives also makes the
+ * router ARP for it, and ARP is a broadcast to every port: a burst of a
+ * thousand broadcasts a second is what fragile equipment on the same network
+ * (lighting nodes, smart devices) falls over under. One shared ceiling, low
+ * enough to go unnoticed, bounds all of it. A full sweep takes about a minute
+ * at this rate, which nothing waits on.
+ */
+export const DISCOVERY_PACKETS_PER_SECOND = 100;
+
+/** Every sweep packet, of every kind, takes a token from this first. */
+const sweepPacer = new SendPacer(DISCOVERY_PACKETS_PER_SECOND, 20);
 
 // How many /24s the unicast sweep will walk. Each is 254 addresses, so this is a
 // ceiling of ~2,032 datagrams per sweep however large the network is.
@@ -156,12 +169,12 @@ export function sweepCost(addressCount: number): {
   arpRequests: number;
 } {
   const datagrams = addressCount * 2;            // MCP_PROBE and Name, per address
-  const perPause = UDP_PROBE_BATCH * 2;
-  const peakPacketsPerSecond = Math.round(perPause / (UDP_PROBE_PAUSE_MS / 1000));
+  const connects = addressCount;                 // one TCP connect per address, to 443
+  const peakPacketsPerSecond = DISCOVERY_PACKETS_PER_SECOND;
   return {
     datagrams,
     peakPacketsPerSecond,
-    seconds: datagrams / peakPacketsPerSecond,
+    seconds: (datagrams + connects) / peakPacketsPerSecond,
     // Worst case, and the normal case for a sparsely populated subnet.
     arpRequests: addressCount,
   };
@@ -804,25 +817,20 @@ export class DiscoveryService extends EventEmitter {
     // the sweep both floods the link and finds nothing. A receiver that was
     // powered on and answering would simply never be asked.
     //
-    // A short pause every batch lets the socket empty. It costs a few seconds
-    // across a /16 and is the difference between a probe that arrives and one
-    // that is dropped on the way out.
+    // The shared pacer (DISCOVERY_PACKETS_PER_SECOND) lets the socket empty and
+    // keeps the sweep, and the ARP it causes, below what the network notices.
     const targets = this.sweepTargets();
     const total = targets.reduce((n, t) => n + t.addresses.length, 0);
     // `info`: this is the only thing that finds a G3/G4, and its absence is
     // indistinguishable from a network with no receivers on it.
     log.info(`[Discovery] MCP unicast probe across ${total} address(es)`);
 
-    let inBatch = 0;
     for (const { addresses } of targets) {
       for (const ip of addresses) {
         if (this.excluded(ip)) continue;
+        await sweepPacer.take(2);
         mcpBus.sendTo(ip, MCP_PROBE);
         mcpBus.sendTo(ip, 'Name');
-        if (++inBatch >= UDP_PROBE_BATCH) {
-          inBatch = 0;
-          await new Promise<void>(r => setTimeout(r, UDP_PROBE_PAUSE_MS));
-        }
       }
     }
   }
@@ -910,6 +918,7 @@ export class DiscoveryService extends EventEmitter {
     const worker = async (): Promise<void> => {
       while (next < addresses.length) {
         const ip = addresses[next++];
+        await sweepPacer.take(1);
         await new Promise<void>(resolve => {
           const sock = new net.Socket();
           let settled = false;
