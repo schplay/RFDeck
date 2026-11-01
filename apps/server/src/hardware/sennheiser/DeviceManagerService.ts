@@ -30,6 +30,7 @@ import {
   FREQUENCY_SET, FREQUENCY_CHANGE, PendingRetune, isRfdeckRetune, frequencyChangeMessage,
 } from '../frequencyHistory';
 import { log } from '../../logger';
+import { Backoff } from '../backoff';
 
 // The union is kept rather than replaced by HardwareClient because the
 // Sennheiser-specific branches below still narrow on it with `instanceof`.
@@ -262,15 +263,35 @@ export class DeviceManagerService extends EventEmitter {
   /** How long to wait before the next automatic sweep. Grows while nothing changes. */
   private autoScanGapMs = 20_000;
   /**
-   * Slowest the automatic sweep ever gets.
+   * Slowest the automatic sweep ever gets: half an hour.
    *
-   * Two minutes, not five. The backoff exists so a rig switched off for the
-   * weekend is not scanned for four times a minute, but it also sets how long an
-   * operator waits after powering the rig back on — and nobody powers up a rack
-   * and expects to wait five minutes to see it. Two is quiet enough to be
-   * invisible on the network and short enough to feel automatic.
+   * This was two minutes, on the reasoning that an operator powering a rack back
+   * up should not wait long to see it. But a server whose inventory came from
+   * another venue, or whose receivers are away for the week, swept up to eight
+   * /24s every two minutes for as long as it ran, and that sustained load is
+   * what took down unrelated equipment on the network it shared.
+   *
+   * A powered-up rig doesn't wait on the sweep: each device's client retries its
+   * last address within a minute, EW-DX announce themselves over mDNS, Shure over
+   * SLP, and G3/G4 answer the broadcast below. The sweep is only for a device that
+   * moved somewhere none of those reach, and Rescan finds it at once.
    */
-  private readonly AUTO_SCAN_GAP_MAX_MS = 2 * 60_000;
+  private readonly AUTO_SCAN_GAP_MAX_MS = 30 * 60_000;
+  /**
+   * The G3/G4 broadcast while devices are missing: every twenty seconds at
+   * first, backing off to five minutes while nothing changes. A broadcast
+   * reaches every device on the segment, so even two datagrams of it every
+   * twenty seconds, for days, is load on equipment that isn't RFDeck's.
+   */
+  private readonly broadcastBackoff = new Backoff(20_000, 5 * 60_000);
+  private nextBroadcastAt = 0;
+  /**
+   * A hard ceiling on automatic sweeps, whatever resets the backoff. A device
+   * that keeps connecting and dropping resets the gap each time it connects,
+   * which on its own would bring the sweep back to every twenty seconds.
+   */
+  static readonly AUTO_SCANS_PER_HOUR = 6;
+  private autoScanTimes: number[] = [];
   // RF dropout alert debounce: EW-DX diversity switching can report 0% then 100%
   // within the same second. Only alert when the signal stays low for the confirm
   // window, and don't re-alert the same channel more than once a minute.
@@ -489,7 +510,10 @@ export class DeviceManagerService extends EventEmitter {
         //
         // The expensive unicast sweep stays on the slow cadence, for the case
         // broadcast cannot reach. This is the case that actually happens.
-        this.discovery.broadcastMcpProbe();
+        if (Date.now() >= this.nextBroadcastAt) {
+          this.nextBroadcastAt = Date.now() + this.broadcastBackoff.next();
+          this.discovery.broadcastMcpProbe();
+        }
 
         // Said at `warn`, and only when the set changes.
         //
@@ -2384,11 +2408,16 @@ export class DeviceManagerService extends EventEmitter {
   /** Something changed, so look again promptly rather than at the backed-off rate. */
   private resetAutoScanGap(): void {
     this.autoScanGapMs = this.AUTO_SCAN_COOLDOWN_MS;
+    this.broadcastBackoff.reset();
+    this.nextBroadcastAt = 0;
   }
 
   private maybeAutoScan() {
     const now = Date.now();
     if (now - this.lastAutoScanAt < this.autoScanGapMs) return;
+    this.autoScanTimes = this.autoScanTimes.filter(t => now - t < 60 * 60_000);
+    if (this.autoScanTimes.length >= DeviceManagerService.AUTO_SCANS_PER_HOUR) return;
+    this.autoScanTimes.push(now);
     this.lastAutoScanAt = now;
 
     // Back off while nothing is changing.
