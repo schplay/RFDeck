@@ -103,6 +103,18 @@ export class SSCClient extends EventEmitter {
   private readonly offlineBackoff = new Backoff(2_000, 60_000);
   private nextAttemptAt = 0;
 
+  /**
+   * How long to leave the live stream before opening it again after it failed
+   * or dropped soon after opening. It was reopened on the next poll, a quarter
+   * of a second later, so a receiver refusing streams (one with no free
+   * sessions, say) took four new HTTPS connections a second for as long as it
+   * refused. A stream that stays up for a while resets this.
+   */
+  private readonly sseBackoff = new Backoff(1_000, 60_000);
+  private nextSseAt = 0;
+  private sseOpenedAt = 0;
+  private static readonly SSE_STABLE_MS = 30_000;
+
   // Liveness, as distinct from data.
   //
   // SSE pushes a value only when it changes, so a receiver whose mic is on but
@@ -445,6 +457,7 @@ export class SSCClient extends EventEmitter {
   // connection open for the long-lived SSE body.
   private startSSCv2Subscription(): void {
     if (this.sseStarting || this.sseActive || this.ssePermFailed) return;
+    if (Date.now() < this.nextSseAt) return;
     this.sseStarting = true;
 
     this.httpsClient.get(`${this.baseUrl}/api/ssc/state/subscriptions`, {
@@ -455,8 +468,10 @@ export class SSCClient extends EventEmitter {
       if ((resp.status as number) !== 200) {
         log.debug(`[SSCClient] ${this.ip} SSE /api/ssc/state/subscriptions → HTTP ${resp.status}`);
         this.sseStarting = false;
+        this.nextSseAt = Date.now() + this.sseBackoff.next();
         return;
       }
+      this.sseOpenedAt = Date.now();
 
       log.debug(`[SSCClient] ${this.ip} SSE stream opened`);
       this.sseActive   = true;
@@ -478,6 +493,11 @@ export class SSCClient extends EventEmitter {
         this.sseStarting  = false;
         this.sseSessionId = null;
         this.sseSocket    = null;
+        if (Date.now() - this.sseOpenedAt < SSCClient.SSE_STABLE_MS) {
+          this.nextSseAt = Date.now() + this.sseBackoff.next();
+        } else {
+          this.sseBackoff.reset();
+        }
         if (wasActive) {
           log.debug(`[SSCClient] ${this.ip} SSE ${reason} — will re-probe`);
           this.activeUrl            = null;
@@ -602,6 +622,7 @@ export class SSCClient extends EventEmitter {
 
     }).catch((err: any) => {
       this.sseStarting = false;
+      this.nextSseAt = Date.now() + this.sseBackoff.next();
       const status = err.response?.status as number | undefined;
       if (status === 401) {
         const challenge = (err.response?.headers?.['www-authenticate'] as string | undefined) ?? '(none)';
