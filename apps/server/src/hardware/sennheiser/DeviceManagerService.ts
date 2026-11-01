@@ -292,6 +292,13 @@ export class DeviceManagerService extends EventEmitter {
    */
   static readonly AUTO_SCANS_PER_HOUR = 6;
   private autoScanTimes: number[] = [];
+  /**
+   * Tracked devices whose address is fixed (`InventoryDevice.staticIp`), by
+   * `ip:port`. Missing, they are retried at that address only: they never
+   * start a sweep or a broadcast, because searching can only find them where
+   * they already are.
+   */
+  private staticIds = new Set<string>();
   // RF dropout alert debounce: EW-DX diversity switching can report 0% then 100%
   // within the same second. Only alert when the signal stays low for the confirm
   // window, and don't re-alert the same channel more than once a minute.
@@ -481,72 +488,79 @@ export class DeviceManagerService extends EventEmitter {
     // that comes up slowly, or a device re-enabled long after it moved,
     // outlived the burst and then nothing ever looked for it again. RFDeck
     // runs unattended — a tracked device must never need a human to find it.
-    this.recoveryTimer = setInterval(() => {
-      const down: string[] = [];
-      for (const [key, client] of this.clients) {
-        if (key.endsWith('-legacy')) continue; // counted via its base entry
-        const legacy = this.clients.get(`${key}-legacy`);
-        if (!client.isConnected && !(legacy?.isConnected)) {
-          // The client class is the single most useful fact here: an EW-DX on a
-          // G3G4Client can never connect however long it is given, and that is
-          // invisible from the outside — the device is in the discovery list,
-          // the row says offline, and nothing says why.
-          down.push(
-            `${this.deviceNames.get(key) ?? key} at ${key} on ${client.constructor.name}` +
-            (legacy ? ` (+${legacy.constructor.name} standing in)` : ''),
-          );
-        }
-      }
+    this.recoveryTimer = setInterval(() => this.recoveryTick(), 20_000);
+  }
 
-      if (down.length > 0) {
-        // Two datagrams, every time round.
-        //
-        // A broadcast reaches every G3/G4 on the segment, which is the whole job
-        // when a receiver has just been switched on. This used to be carried by
-        // the full scan — which also walks every address on the network for
-        // EW-DX, minutes on a /16 — so a device powered on had to wait for that
-        // sweep to finish and for the backoff gap on top. Ten minutes in
-        // practice, with nothing on screen to say RFDeck was even looking.
-        //
-        // The expensive unicast sweep stays on the slow cadence, for the case
-        // broadcast cannot reach. This is the case that actually happens.
-        if (Date.now() >= this.nextBroadcastAt) {
-          this.nextBroadcastAt = Date.now() + this.broadcastBackoff.next();
-          this.discovery.broadcastMcpProbe();
-        }
-
-        // Said at `warn`, and only when the set changes.
-        //
-        // A deployed server runs at LOG_LEVEL=warn, so this was `debug` and
-        // therefore invisible on every real install — which is why "some devices
-        // are always offline" went weeks without anything to go on. A device
-        // RFDeck is tracking and cannot reach is the product's most common
-        // operational fault, and it must never be silent.
-        const signature = down.join('|');
-        if (signature !== this.lastUnreachableSignature) {
-          this.lastUnreachableSignature = signature;
-          const lines = [
-            `[DeviceManager] ${down.length} tracked device(s) unreachable:`,
-            ...down.map(d => `  ${d}`),
-            '  If one of these is in the discovery list at a different address, its row '
-            + 'has not been re-linked; if the client class above cannot speak that '
-            + "device's protocol, the row's port or model is what chose it.",
-          ];
-          log.warn(lines.join('\n'));
-        }
-        this.maybeAutoScan();
-      } else if (this.lastUnreachableSignature !== '') {
-        this.lastUnreachableSignature = '';
-        this.resetAutoScanGap();
-        log.warn('[DeviceManager] All tracked devices are reachable again');
+  /** Every twenty seconds: note what is unreachable, and look for what can have moved. */
+  private recoveryTick(): void {
+    const down: string[] = [];
+    let worthSearching = 0;
+    for (const [key, client] of this.clients) {
+      if (key.endsWith('-legacy')) continue; // counted via its base entry
+      const legacy = this.clients.get(`${key}-legacy`);
+      if (!client.isConnected && !(legacy?.isConnected)) {
+        if (!this.staticIds.has(key)) worthSearching++;
+        // The client class is the single most useful fact here: an EW-DX on a
+        // G3G4Client can never connect however long it is given, and that is
+        // invisible from the outside — the device is in the discovery list,
+        // the row says offline, and nothing says why.
+        down.push(
+          `${this.deviceNames.get(key) ?? key} at ${key} on ${client.constructor.name}` +
+          (legacy ? ` (+${legacy.constructor.name} standing in)` : ''),
+        );
       }
-      // Twenty seconds, not sixty.
+    }
+
+    if (down.length > 0) {
+      // Two datagrams, every time round.
       //
-      // The work here is now two datagrams and a walk over the client map, so
-      // the interval can be set by how long an operator should wait rather than
-      // by what the network can stand. Nobody powers up a rack and expects to
-      // wait a minute to see it, let alone ten.
-    }, 20_000);
+      // A broadcast reaches every G3/G4 on the segment, which is the whole job
+      // when a receiver has just been switched on. This used to be carried by
+      // the full scan — which also walks every address on the network for
+      // EW-DX, minutes on a /16 — so a device powered on had to wait for that
+      // sweep to finish and for the backoff gap on top. Ten minutes in
+      // practice, with nothing on screen to say RFDeck was even looking.
+      //
+      // The expensive unicast sweep stays on the slow cadence, for the case
+      // broadcast cannot reach. This is the case that actually happens.
+      if (worthSearching > 0 && Date.now() >= this.nextBroadcastAt) {
+        this.nextBroadcastAt = Date.now() + this.broadcastBackoff.next();
+        this.discovery.broadcastMcpProbe();
+      }
+
+      // Said at `warn`, and only when the set changes.
+      //
+      // A deployed server runs at LOG_LEVEL=warn, so this was `debug` and
+      // therefore invisible on every real install — which is why "some devices
+      // are always offline" went weeks without anything to go on. A device
+      // RFDeck is tracking and cannot reach is the product's most common
+      // operational fault, and it must never be silent.
+      const signature = down.join('|');
+      if (signature !== this.lastUnreachableSignature) {
+        this.lastUnreachableSignature = signature;
+        const lines = [
+          `[DeviceManager] ${down.length} tracked device(s) unreachable:`,
+          ...down.map(d => `  ${d}`),
+          '  If one of these is in the discovery list at a different address, its row '
+          + 'has not been re-linked; if the client class above cannot speak that '
+          + "device's protocol, the row's port or model is what chose it.",
+        ];
+        log.warn(lines.join('\n'));
+      }
+      // A device with a static IP is retried by its own client at its own
+      // address; a sweep can't find it anywhere else.
+      if (worthSearching > 0) this.maybeAutoScan();
+    } else if (this.lastUnreachableSignature !== '') {
+      this.lastUnreachableSignature = '';
+      this.resetAutoScanGap();
+      log.warn('[DeviceManager] All tracked devices are reachable again');
+    }
+    // Twenty seconds, not sixty.
+    //
+    // The work here is now two datagrams and a walk over the client map, so
+    // the interval can be set by how long an operator should wait rather than
+    // by what the network can stand. Nobody powers up a rack and expects to
+    // wait a minute to see it, let alone ten.
   }
 
   stop() {
@@ -564,9 +578,11 @@ export class DeviceManagerService extends EventEmitter {
       ip: string; port: number; name?: string;
       manufacturer?: string; model?: string; deviceType?: string;
       disabledSlots?: string | null;
+      staticIp?: boolean;
     },
   ) {
     const id = `${device.ip}:${device.port}`;
+    if (device.staticIp) this.staticIds.add(id); else this.staticIds.delete(id);
     // Callers pass the inventory row, so this is present in practice. It is
     // what every durable record about this device's channels is keyed on.
     if (device.id) this.deviceRowIds.set(id, device.id);
@@ -738,6 +754,7 @@ export class DeviceManagerService extends EventEmitter {
       ip: string; port: number; active?: boolean;
       name?: string; manufacturer?: string; model?: string; deviceType?: string;
       disabledSlots?: string | null;
+      staticIp?: boolean;
     },
   ) {
     this.untrackDevice(device.ip, device.port);
@@ -753,6 +770,7 @@ export class DeviceManagerService extends EventEmitter {
       ip: string; port: number; name?: string; password?: string | null;
       manufacturer?: string; model?: string; deviceType?: string;
       disabledSlots?: string | null;
+      staticIp?: boolean;
     },
     active: boolean,
   ) {
@@ -766,10 +784,13 @@ export class DeviceManagerService extends EventEmitter {
       // operator whose receiver had moved could toggle a device off and on and
       // watch nothing happen — the one manual step they would obviously reach
       // for, doing nothing. Enabling a device is a statement that it is supposed
-      // to be there, which is exactly when it is worth sweeping for it.
-      this.resetAutoScanGap();
-      this.lastAutoScanAt = 0;
-      this.maybeAutoScan();
+      // to be there, which is exactly when it is worth sweeping for it. Not for
+      // a device with a static IP: it can only be at the address on file.
+      if (!device.staticIp) {
+        this.resetAutoScanGap();
+        this.lastAutoScanAt = 0;
+        this.maybeAutoScan();
+      }
     } else {
       log.info(`[DeviceManager] Deactivating "${device.name ?? id}" — stopping tracking`);
       // Cancel any pending dropout timers for this device's channels so a
@@ -843,6 +864,7 @@ export class DeviceManagerService extends EventEmitter {
 
   public untrackDevice(ip: string, port: number) {
     const id = `${ip}:${port}`;
+    this.staticIds.delete(id);
     this.deviceRoles.delete(id);
     this.disabledSlots.delete(id);
     const client = this.clients.get(id);
@@ -1140,6 +1162,7 @@ export class DeviceManagerService extends EventEmitter {
       where: { mac, NOT: { ip: currentIp } },
     });
     if (!stale) return;
+    if (this.keepsItsAddress(stale, currentIp)) return;
 
     const oldIp = stale.ip;
     const staleId = `${stale.ip}:${stale.port}`;
@@ -1867,6 +1890,37 @@ export class DeviceManagerService extends EventEmitter {
     return null;
   }
 
+  /**
+   * A device with a static IP that answers at another address is not moved
+   * there. Its address is the operator's statement, so the operator is told
+   * and decides; moving it silently is what the setting rules out. Returns
+   * whether the move was refused.
+   */
+  private keepsItsAddress(
+    dev: { id: string; name: string; ip: string; port: number; staticIp?: boolean },
+    newIp: string,
+  ): boolean {
+    if (!dev.staticIp) return false;
+    const key = `${dev.id}:${newIp}`;
+    if (this.toldAboutStatic.has(key)) return true;
+    this.toldAboutStatic.add(key);
+    log.warn(
+      `[DeviceManager] "${dev.name}" has a static IP (${dev.ip}) but answered at ${newIp}; ` +
+      `left at ${dev.ip}. Change its address in Inventory, or turn off Static IP to let RFDeck follow it.`,
+    );
+    this.emitAlert({
+      severity: 'WARNING',
+      type: 'DEVICE_STATIC_IP_ELSEWHERE',
+      message: `"${dev.name}" answered at ${newIp}, but its address is set as static (${dev.ip})`,
+      detail: 'Not moved. Change its address in Inventory, or turn off Static IP to let RFDeck follow it.',
+      deviceId: `${dev.ip}:${dev.port}`,
+      deviceName: dev.name,
+    });
+    return true;
+  }
+  /** Each refused move is told once, not on every announcement. */
+  private toldAboutStatic = new Set<string>();
+
   private async migrateDeviceIp(
     dev: { id: string; name: string; ip: string; port: number },
     newIp: string,
@@ -1874,6 +1928,8 @@ export class DeviceManagerService extends EventEmitter {
   ): Promise<void> {
     const oldIp = dev.ip;
     const oldPort = dev.port;
+    const row = await prisma.inventoryDevice.findUnique({ where: { id: dev.id }, select: { staticIp: true } });
+    if (row && this.keepsItsAddress({ ...dev, staticIp: row.staticIp }, newIp)) return;
 
     await prisma.inventoryDevice.update({
       where: { id: dev.id },
@@ -2452,12 +2508,12 @@ export class DeviceManagerService extends EventEmitter {
     try {
       const rows = await prisma.inventoryDevice.findMany({
         where: { active: true },
-        select: { ip: true, manufacturer: true, model: true },
+        select: { ip: true, manufacturer: true, model: true, staticIp: true },
       });
-      // A brand RFDeck cannot talk to is never contacted, so its address is no
-      // reason to widen the sweep.
+      // A brand RFDeck cannot talk to is never contacted, and a device with a
+      // static IP is never searched for, so neither address widens the sweep.
       this.discovery.setSearchHints(
-        rows.filter(r => !isUnsupportedDevice(r.manufacturer, r.model)).map(r => r.ip));
+        rows.filter(r => !r.staticIp && !isUnsupportedDevice(r.manufacturer, r.model)).map(r => r.ip));
     } catch (err: any) {
       // A scan of the interface subnets alone is still better than no scan.
       log.debug(`[DeviceManager] Could not read inventory for search hints: ${err?.message}`);

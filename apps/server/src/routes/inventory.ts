@@ -107,6 +107,9 @@ export const inventoryRoutes: FastifyPluginAsync = async (fastify, options) => {
         // unmarked, so inference may still correct it later.
         deviceTypeManual: data.deviceType === 'output',
         active: data.active ?? true,
+        // Only the client knows how the address was arrived at: typed by hand
+        // (fixed) or picked from discovery (DHCP). Unsaid means not fixed.
+        staticIp: data.staticIp === true,
       }
     });
 
@@ -219,6 +222,7 @@ export const inventoryRoutes: FastifyPluginAsync = async (fastify, options) => {
         // restart, and an operator could never correct RFDeck's guess.
         deviceTypeManual: data.deviceType ? true : undefined,
         active: typeof data.active === 'boolean' ? data.active : undefined,
+        staticIp: typeof data.staticIp === 'boolean' ? data.staticIp : undefined,
       }
     });
 

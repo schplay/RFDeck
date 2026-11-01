@@ -85,6 +85,8 @@ export interface ConfigDevice {
   deviceTypeManual: boolean;
   active: boolean;
   disabledSlots: string;
+  /** The device keeps its address; see `InventoryDevice.staticIp`. */
+  staticIp: boolean;
   /** Identity the hardware reports. Useful for matching a unit after a move. */
   mac: string | null;
   serial: string | null;
@@ -223,6 +225,7 @@ export function buildConfigFile(input: {
         deviceTypeManual: flag(d.deviceTypeManual),
         active: flag(d.active, true),
         disabledSlots: text(d.disabledSlots),
+        staticIp: flag(d.staticIp),
         mac: nullable(d.mac),
         serial: nullable(d.serial),
         band: nullable(d.band),

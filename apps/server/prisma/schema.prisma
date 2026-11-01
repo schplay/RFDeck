@@ -43,6 +43,14 @@ model InventoryDevice {
   // whole device — taking the working mic with it. A disabled slot produces no
   // channel at all: no card, no mic-check row, no dropout or battery alert.
   disabledSlots      String   @default("")
+  // The device keeps this address: it has a static IP or a DHCP reservation.
+  //
+  // When one goes offline RFDeck only retries it here, with the usual backoff,
+  // and never sweeps the network looking for it, because it will come back at
+  // the same address. A device like this that answers somewhere else is not
+  // moved there; the operator is told instead. Set for a device added by typing
+  // its address, off for one added from the discovery list (DHCP, as found).
+  staticIp           Boolean  @default(false)
   mac                String?
   serial             String?
   firmware           String?
