@@ -156,6 +156,9 @@ export function AddDeviceDialog({ open, onClose }: Props) {
         notes: form.notes.trim(),
         password: form.password.trim() || undefined,
         deviceType: form.deviceType,
+        // Typed in by hand, so the address is one the operator knows to be
+        // fixed. Discovered devices are added without it, as DHCP found them.
+        staticIp: true,
       });
       handleClose();
     } finally {

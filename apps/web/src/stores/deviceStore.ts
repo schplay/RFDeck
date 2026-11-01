@@ -50,6 +50,11 @@ export interface InventoryDevice {
   // Operator-controlled. Inactive = intentionally powered off / not in this show.
   // Inactive devices are untracked server-side and hidden from the dashboard.
   active: boolean;
+  /**
+   * The device keeps its address (static IP or a DHCP reservation). Offline,
+   * it is retried there only and never searched for across the network.
+   */
+  staticIp?: boolean;
   addedAt: string;
   online: boolean;
   firmware?: string;

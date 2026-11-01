@@ -227,6 +227,29 @@ export function DeviceDrawer({ device, onClose, initialSection = 'device' }: Pro
                 </button>
               </div>
 
+              {/* Static IP: the device keeps its address, so when it is offline
+                  RFDeck only retries it there and never searches the network. */}
+              <div className="active-toggle-bar">
+                <div className="active-toggle-text">
+                  <span className="active-toggle-title">Static IP</span>
+                  <span className="active-toggle-desc">
+                    {device.staticIp
+                      ? `Always at ${device.ip}. If it goes offline, RFDeck waits for it there and doesn’t search the network.`
+                      : 'Its address can change. If it goes offline, RFDeck searches the network for it.'}
+                  </span>
+                </div>
+                <button
+                  className={`active-switch ${device.staticIp ? 'on' : 'off'}`}
+                  role="switch"
+                  aria-checked={!!device.staticIp}
+                  aria-label="Static IP"
+                  onClick={() => updateInventoryDevice(device.id, { staticIp: !device.staticIp })}
+                  title={device.staticIp ? 'Its address can change' : 'It has a static IP'}
+                >
+                  <span className="active-switch-knob" />
+                </button>
+              </div>
+
               {/* Online Status Banner — only meaningful for active devices */}
               {device.active === false ? (
                 <div className="status-banner inactive">
