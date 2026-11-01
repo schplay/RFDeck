@@ -1164,7 +1164,18 @@ export class DiscoveryService extends EventEmitter {
     this.emitDiscovered(ip, SSC_PORT, name, 'ssc');
   }
 
+  /**
+   * When each address was last asked for its serial. mDNS answers arrive
+   * whenever anything on the network asks (every phone and Mac browses), and
+   * each one used to cost the receiver an HTTPS request.
+   */
+  private serialAskedAt = new Map<string, number>();
+  private static readonly SERIAL_RECHECK_MS = 10 * 60_000;
+
   private async registerSerial(ip: string): Promise<void> {
+    const asked = this.serialAskedAt.get(ip) ?? 0;
+    if (Date.now() - asked < DiscoveryService.SERIAL_RECHECK_MS) return;
+    this.serialAskedAt.set(ip, Date.now());
     const url = `https://${ip}:${SSC_PORT}/api/device/identity`;
     try {
       const resp = await sscProbeClient.get(url, { timeout: 2000 });
