@@ -122,6 +122,42 @@ describe('an EW-DX that is unreachable', () => {
   });
 });
 
+describe('an EW-DX that refuses its live stream', () => {
+  it('is asked for one a handful of times in ten minutes, not 2,400', async () => {
+    const client: any = new SSCClient('192.0.2.52', 443, '');
+    client.baseUrl = 'https://192.0.2.52:443';
+    const get = vi.fn().mockRejectedValue(Object.assign(new Error('busy'), { response: { status: 503 } }));
+    client.httpsClient = { get };
+    // Asked on every 250 ms poll, as the client does.
+    for (let t = 0; t < 10 * MINUTE; t += 250) {
+      client.startSSCv2Subscription();
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(get.mock.calls.length).toBeLessThanOrEqual(16);
+  });
+});
+
+describe('mDNS answers from a receiver', () => {
+  it('cost it one identity request per ten minutes, however many arrive', async () => {
+    const { DiscoveryService } = await import('./sennheiser/DiscoveryService');
+    const service: any = new DiscoveryService(true);
+    // The request itself is replaced; what is counted is whether one is made.
+    let requests = 0;
+    const gate = service.registerSerial.bind(service);
+    vi.spyOn(service.serialAskedAt, 'set').mockImplementation(function (this: Map<string, number>, k: string, v: number) {
+      requests++;
+      return Map.prototype.set.call(this, k, v);
+    });
+    for (let t = 0; t < 30 * MINUTE; t += 1_000) {
+      // One answer a second, as a busy network's browsers produce. Not awaited:
+      // the decision is made before the request is sent.
+      void gate('192.0.2.53').catch(() => {});
+      vi.advanceTimersByTime(1_000);
+    }
+    expect(requests).toBeLessThanOrEqual(3);
+  });
+});
+
 describe('reconnecting to a Shure or Digital 6000 that is not there', () => {
   for (const [name, make, connect] of [
     ['Shure', () => new ShureClient('192.0.2.60'), 'connect'],
