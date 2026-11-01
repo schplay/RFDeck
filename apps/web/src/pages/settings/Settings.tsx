@@ -421,8 +421,7 @@ export default function Settings() {
           <div className="settings-card mt-4">
             <h3>Addresses to leave alone</h3>
             <p className="settings-desc">
-              Discovery never contacts these. Use it for equipment on this network
-              that is not wireless audio. One entry per line or separated by commas:
+              Discovery never contacts these. One entry per line or separated by commas:
               an address (<code>10.0.1.5</code>), a range (<code>10.0.1.0/24</code>)
               or a span (<code>10.0.1.20-10.0.1.40</code>).
             </p>
