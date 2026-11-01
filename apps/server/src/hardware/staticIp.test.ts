@@ -4,9 +4,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // waits for it there: it never starts a broadcast or a sweep, never widens one,
 // and a device that answers somewhere else is not moved there.
 
-const db = vi.hoisted(() => ({ rows: [] as any[], updates: [] as any[] }));
+const db = vi.hoisted(() => ({ rows: [] as any[], updates: [] as any[], settings: [] as any[] }));
 vi.mock('../db', () => ({
   prisma: {
+    settings: { updateMany: async (args: any) => { db.settings.push(args); return { count: 1 }; } },
     inventoryDevice: {
       findMany: async () => db.rows,
       findUnique: async ({ where }: any) => db.rows.find(r => r.id === where.id) ?? null,
@@ -111,5 +112,13 @@ describe('a configuration backup', () => {
     const without = parseConfigFile({ ...base, devices: [device] } as any);
     expect(withIt.devices[0].staticIp).toBe(true);
     expect(without.devices[0].staticIp).toBe(false);
+  });
+});
+
+describe('the retired discovery exclusion list', () => {
+  it('is cleared on start, so a later release can drop the column without a data-loss refusal', async () => {
+    db.settings = [];
+    await manager([]).clearRetiredExclusionList();
+    expect(db.settings).toEqual([{ where: { discoveryIgnore: { not: null } }, data: { discoveryIgnore: null } }]);
   });
 });

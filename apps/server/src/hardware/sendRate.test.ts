@@ -20,8 +20,13 @@ vi.mock('./sennheiser/McpBus', () => ({
   },
 }));
 vi.mock('../db', () => ({ prisma: {} }));
+// A device that announces itself but never answers the probe.
+const announced = vi.hoisted(() => ({ probes: 0 }));
+vi.mock('./sennheiser/digital6000/probe', () => ({
+  probeSscUdp: vi.fn(async () => { announced.probes++; return null; }),
+}));
 
-import { Backoff, SendPacer } from './backoff';
+import { Backoff, SendPacer, ProbeGate } from './backoff';
 import { SSCClient } from './sennheiser/SSCClient';
 import { ShureClient } from './shure/ShureClient';
 import { Digital6000Client } from './sennheiser/digital6000/Digital6000Client';
@@ -214,5 +219,29 @@ describe('automatic sweeps while devices are missing', () => {
       vi.advanceTimersByTime(20_000);
     }
     expect(dm.scanForMissingDevices.mock.calls.length).toBeLessThanOrEqual(3 * DeviceManagerService.AUTO_SCANS_PER_HOUR);
+  });
+});
+
+describe('a device that announces itself and never answers', () => {
+  it('is probed a handful of times in an hour, not on every announcement', async () => {
+    const { DiscoveryService } = await import('./sennheiser/DiscoveryService');
+    const service: any = new DiscoveryService(true);
+    announced.probes = 0;
+    // An `_ssc._udp` announcement every five seconds for an hour.
+    for (let t = 0; t < HOUR; t += 5_000) {
+      service.onSscUdpAnnouncement('192.0.2.70', 45, 'Something');
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    // 30 s, 1, 2, 4, 8, 16, then 30 minutes apart: about eight, not 720.
+    expect(announced.probes).toBeLessThanOrEqual(9);
+    expect(announced.probes).toBeGreaterThan(3);
+  });
+
+  it('is probed again at once after it has answered', () => {
+    const gate = new ProbeGate(30_000, 30 * MINUTE);
+    gate.failed('a');
+    expect(gate.mayProbe('a')).toBe(false);
+    gate.succeeded('a');
+    expect(gate.mayProbe('a')).toBe(true);
   });
 });

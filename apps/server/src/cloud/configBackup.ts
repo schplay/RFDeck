@@ -157,7 +157,6 @@ export class ConfigBackup {
           batteryCriticalPct: file.settings.batteryCriticalPct,
           dropoutSensitivity: file.settings.dropoutSensitivity,
           bindInterface: file.settings.bindInterface,
-          discoveryIgnore: file.settings.discoveryIgnore,
           audioInputDevice: file.settings.audioInputDevice,
           recordingEnabled: file.settings.recordingEnabled,
           recordingMaxMb: file.settings.recordingMaxMb,

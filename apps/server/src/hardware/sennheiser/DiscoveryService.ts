@@ -11,8 +11,7 @@ import { probeShure, describeIdentity, logIdentity } from '../shure/probe';
 import { probeSscUdp } from './digital6000/probe';
 import { isDigital6000, SSC_PORT as D6000_PORT } from './digital6000/protocol';
 import { log } from '../../logger';
-import { SendPacer } from '../backoff';
-import { IgnoreRule, parseIgnoreList, isIgnored } from './discoveryIgnore';
+import { SendPacer, ProbeGate } from '../backoff';
 
 export interface DiscoveredDevice {
   ip: string;
@@ -393,9 +392,9 @@ export class DiscoveryService extends EventEmitter {
   private settled = new Map<string, 'not-sennheiser'>();
   private scanInProgress = false;
 
-  // Addresses the operator has told RFDeck to leave alone. Applied before any
-  // socket is opened, not to the results afterwards.
-  private ignoreRules: IgnoreRule[] = [];
+  // Addresses that announced themselves (Shure SLP, `_ssc._udp`) and didn't
+  // answer the probe: each waits longer before it is asked again.
+  private announceGate = new ProbeGate();
 
   // Hosts that answered on 443 and turned out not to be Sennheiser.
   //
@@ -437,28 +436,6 @@ export class DiscoveryService extends EventEmitter {
     this.startMcpListener();
     this.startShureListener();
     // Active scanning (UDP probes + HTTP host sweep) is triggered on-demand via scan().
-  }
-
-  /**
-   * Which addresses discovery must never contact.
-   *
-   * Takes effect immediately, including on a scan already running — the point
-   * is that RFDeck stops touching someone else's equipment, and "after the
-   * current sweep finishes" is not that.
-   */
-  setIgnoreList(spec: string | null | undefined): void {
-    this.ignoreRules = parseIgnoreList(spec);
-    if (this.ignoreRules.length > 0) {
-      log.info(
-        `[Discovery] Not contacting ${this.ignoreRules.map(r => r.text).join(', ')} — ` +
-        `excluded in Settings`,
-      );
-    }
-  }
-
-  /** Excluded by the operator, so nothing is ever sent to it. */
-  private excluded(ip: string): boolean {
-    return isIgnored(ip, this.ignoreRules);
   }
 
   // ── On-demand scan ───────────────────────────────────────────────────────
@@ -662,19 +639,22 @@ export class DiscoveryService extends EventEmitter {
   }
 
   private onSscUdpAnnouncement(ip: string, port: number, announcedName: string): void {
-    if (this.excluded(ip)) return;
     if (this.sscUdpProbed.has(ip)) return;
     if (this.seenIps.has(`${ip}:${D6000_PORT}`)) return;
+    if (!this.announceGate.mayProbe(`ssc-udp:${ip}`)) return;
     // Claimed before the probe: announcements repeat, and one in flight is enough.
     this.sscUdpProbed.add(ip);
 
     probeSscUdp(ip, port).then(identity => {
       if (!identity) {
-        // May still be booting; a later announcement can try again.
+        // May still be booting; a later announcement can try again, after a
+        // wait that grows each time it doesn't answer.
         this.sscUdpProbed.delete(ip);
+        this.announceGate.failed(`ssc-udp:${ip}`);
         log.debug(`[Discovery] ${ip} announced _ssc._udp but did not answer on ${port}`);
         return;
       }
+      this.announceGate.succeeded(`ssc-udp:${ip}`);
       if (!isDigital6000(identity.product)) {
         log.debug(`[Discovery] ${ip} announced _ssc._udp as ${identity.product}; not a Digital 6000`);
         return;
@@ -704,9 +684,9 @@ export class DiscoveryService extends EventEmitter {
     this.shureSlp = listener;
 
     listener.on('announce', ({ ip }: { ip: string }) => {
-      if (this.excluded(ip)) return;
       if (this.shureProbed.has(ip)) return;
       if (this.seenIps.has(`${ip}:${SHURE_PORT}`)) return;
+      if (!this.announceGate.mayProbe(`shure:${ip}`)) return;
       // Claim the address before the probe, not after: announcements repeat
       // every few seconds and an in-flight probe would otherwise be started
       // again on each one.
@@ -717,11 +697,14 @@ export class DiscoveryService extends EventEmitter {
           if (!identity) {
             // Announced on Shure's group but does not speak command strings —
             // an older model, or something else entirely. Allowed to be
-            // retried later, since this may be a device still booting.
+            // retried later, since this may be a device still booting, after a
+            // wait that grows each time it doesn't answer.
             this.shureProbed.delete(ip);
+            this.announceGate.failed(`shure:${ip}`);
             log.debug(`[Discovery] ${ip} announced on the Shure group but did not answer on ${SHURE_PORT}`);
             return;
           }
+          this.announceGate.succeeded(`shure:${ip}`);
           logIdentity(ip, identity);
           this.emitDiscovered(
             ip, SHURE_PORT, describeIdentity(identity, ip), 'shure',
@@ -729,7 +712,7 @@ export class DiscoveryService extends EventEmitter {
             { manufacturer: 'Shure', model: identity.model ?? undefined },
           );
         })
-        .catch(() => { this.shureProbed.delete(ip); });
+        .catch(() => { this.shureProbed.delete(ip); this.announceGate.failed(`shure:${ip}`); });
     });
 
     listener.start(this.getLocalIpv4Addresses());
@@ -827,7 +810,6 @@ export class DiscoveryService extends EventEmitter {
 
     for (const { addresses } of targets) {
       for (const ip of addresses) {
-        if (this.excluded(ip)) continue;
         await sweepPacer.take(2);
         mcpBus.sendTo(ip, MCP_PROBE);
         mcpBus.sendTo(ip, 'Name');
@@ -888,9 +870,7 @@ export class DiscoveryService extends EventEmitter {
     // when it is, the whole thing is over in two seconds.
     const near = all.filter(a => a.startsWith(`${local}.`));
     const far  = all.filter(a => !a.startsWith(`${local}.`));
-    // Excluded addresses never reach the sweep, so not even a bare TCP connect
-    // is opened to them.
-    return [...near, ...far].filter(a => !this.excluded(a));
+    return [...near, ...far];
   }
 
   /**
@@ -1033,10 +1013,6 @@ export class DiscoveryService extends EventEmitter {
 
     const key = `${ip}:${SSC_PORT}`;
     if (this.seenIps.has(key)) return;
-    // Asked and answered. Re-presenting unauthenticated requests to a host
-    // that has already said it is not a receiver is the part of discovery
-    // that is nobody else's problem to put up with.
-    if (this.excluded(ip)) return;
 
     // Probe both SSC paths concurrently, but decide only once BOTH have answered.
     //
@@ -1197,10 +1173,6 @@ export class DiscoveryService extends EventEmitter {
   ) {
     const key = `${ip}:${port}`;
     if (this.seenIps.has(key)) return;
-    // A passive listener can hear from an excluded address without anything
-    // having been sent to it. Offering it would put the operator back where
-    // they started, so the exclusion is honoured on the way out too.
-    if (this.excluded(ip)) return;
     this.seenIps.add(key);
     // Finding a device is the event this whole subsystem exists to produce, and
     // it was logged where a deployed server would never print it.

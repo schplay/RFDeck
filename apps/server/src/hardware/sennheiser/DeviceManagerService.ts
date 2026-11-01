@@ -386,16 +386,14 @@ export class DeviceManagerService extends EventEmitter {
   }
 
   /**
-   * Re-read the operator's discovery exclusion list and hand it to discovery.
-   *
-   * Called at startup and again whenever the setting is saved.
+   * Clear the retired discovery exclusion list, so the column holds nothing
+   * when a later release drops it. See `Settings.discoveryIgnore`.
    */
-  async applyDiscoveryIgnore(): Promise<void> {
+  async clearRetiredExclusionList(): Promise<void> {
     try {
-      const settings = await prisma.settings.findFirst();
-      this.discovery.setIgnoreList(settings?.discoveryIgnore);
+      await prisma.settings.updateMany({ where: { discoveryIgnore: { not: null } }, data: { discoveryIgnore: null } });
     } catch (err: any) {
-      log.warn(`[DeviceManager] Could not read the discovery exclusion list: ${err?.message}`);
+      log.debug(`[DeviceManager] Could not clear the retired exclusion list: ${err?.message}`);
     }
   }
 
@@ -442,10 +440,9 @@ export class DeviceManagerService extends EventEmitter {
   }
 
   async start() {
-    // Apply the operator's interface choice before anything binds or scans,
-    // and the exclusion list before a single packet could be sent.
+    // Apply the operator's interface choice before anything binds or scans.
     await this.applyBindInterface();
-    await this.applyDiscoveryIgnore();
+    await this.clearRetiredExclusionList();
     await this.applyBatteryThresholds();
 
     // Fix legacy G3/G4 records added via discovery before manufacturer inference was corrected.

@@ -17,7 +17,7 @@ const input = () => ({
   settings: {
     aes67MulticastIp: '239.69.0.2', aes67Port: 5004,
     batteryWarningPct: 25, batteryCriticalPct: 5, dropoutSensitivity: 30,
-    bindInterface: '10.0.1.9', discoveryIgnore: '10.0.2.0/24',
+    bindInterface: '10.0.1.9',
     audioInputDevice: 'hw:1,0',
     recordingEnabled: true, recordingMaxMb: 4096,
     recordingPreSec: 20, recordingPostSec: 10,
@@ -86,7 +86,7 @@ describe('what the snapshot carries', () => {
     expect(file.performers).toHaveLength(2);
     expect(file.audioPatch).toHaveLength(2);
     expect(file.settings).toMatchObject({
-      batteryWarningPct: 25, bindInterface: '10.0.1.9', discoveryIgnore: '10.0.2.0/24',
+      batteryWarningPct: 25, bindInterface: '10.0.1.9',
       recordingMaxMb: 4096, venueLocation: '40.7128, -74.0060',
     });
   });
@@ -107,6 +107,18 @@ describe('what the snapshot carries', () => {
     const a = JSON.stringify(buildConfigFile(input(), new Date('2026-09-26T09:00:00Z')));
     const b = JSON.stringify(buildConfigFile(shuffled, new Date('2026-09-26T09:00:00Z')));
     expect(b).toBe(a);
+  });
+});
+
+describe('the retired discovery exclusion list', () => {
+  it('is not written, and an older backup that has one still restores', () => {
+    const file = buildConfigFile(input());
+    expect(file.settings).not.toHaveProperty('discoveryIgnore');
+    const older = JSON.parse(JSON.stringify(file));
+    older.settings.discoveryIgnore = '10.0.2.0/24';
+    const parsed = parseConfigFile(older);
+    expect(parsed.settings).not.toHaveProperty('discoveryIgnore');
+    expect(parsed.settings.bindInterface).toBe('10.0.1.9');
   });
 });
 

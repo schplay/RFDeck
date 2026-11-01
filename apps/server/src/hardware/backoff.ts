@@ -80,3 +80,37 @@ export class SendPacer {
     }
   }
 }
+
+/**
+ * Per address: whether it may be probed again yet.
+ *
+ * For devices that announce themselves (Shure over SLP, Digital 6000 over
+ * mDNS) and then don't answer the probe the announcement prompts. Announcements
+ * repeat every few seconds, so without this a device on those channels that
+ * isn't one RFDeck can talk to was asked again on every one, forever.
+ */
+export class ProbeGate {
+  private waits = new Map<string, { backoff: Backoff; until: number }>();
+
+  constructor(
+    private readonly minMs = 30_000,
+    private readonly maxMs = 30 * 60_000,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  mayProbe(key: string): boolean {
+    const wait = this.waits.get(key);
+    return !wait || this.now() >= wait.until;
+  }
+
+  /** The probe got no useful answer: wait longer before the next one. */
+  failed(key: string): void {
+    const wait = this.waits.get(key) ?? { backoff: new Backoff(this.minMs, this.maxMs), until: 0 };
+    wait.until = this.now() + wait.backoff.next();
+    this.waits.set(key, wait);
+  }
+
+  succeeded(key: string): void {
+    this.waits.delete(key);
+  }
+}

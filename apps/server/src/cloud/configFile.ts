@@ -133,7 +133,6 @@ export interface ConfigFile {
     batteryCriticalPct: number;
     dropoutSensitivity: number;
     bindInterface: string;
-    discoveryIgnore: string;
     audioInputDevice: string | null;
     recordingEnabled: boolean;
     recordingMaxMb: number;
@@ -200,7 +199,6 @@ export function buildConfigFile(input: {
       batteryCriticalPct: whole(s.batteryCriticalPct, 5),
       dropoutSensitivity: whole(s.dropoutSensitivity, 20),
       bindInterface: text(s.bindInterface, '0.0.0.0'),
-      discoveryIgnore: text(s.discoveryIgnore, ''),
       audioInputDevice: nullable(s.audioInputDevice),
       recordingEnabled: flag(s.recordingEnabled, true),
       recordingMaxMb: whole(s.recordingMaxMb, 2048),
