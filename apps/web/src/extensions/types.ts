@@ -73,4 +73,16 @@ export interface WebExtensionRegistry {
   dashboardPanels?: ExtensionDashboardPanel[];
   /** A React hook. Called on every render of the controls it gates. */
   useCan?: (permission: Permission) => boolean;
+  /** Headers added to every request to the server, such as a signed-in user's token. */
+  requestHeaders?: () => Record<string, string>;
+  /** Fields added to the socket handshake's `auth`, read on every (re)connect. */
+  socketAuth?: () => Record<string, unknown>;
+  /** The server refused a request with this code (any but `PIN_REQUIRED`, which the core handles). */
+  onUnauthorized?: (code: string) => void;
+  /**
+   * What stands between a browser and the interface, in place of the core's
+   * PIN prompt (`PinGate`, exported from the extension surface for an edition
+   * that still wants it).
+   */
+  gate?: ComponentType<{ children: ReactNode }>;
 }
