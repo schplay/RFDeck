@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Upload, Download, Trash2 } from 'lucide-react';
 import { useScanStore } from '../../../stores/scanStore';
 import { API_BASE } from '../../../lib/api';
-import { useSurfaceLocked, LOCKED_REASON } from '../../../stores/uiStore';
+import { useSurfaceLocked, useLockedReason } from '../../../stores/uiStore';
 
 // Which scan is drawn under the frequency map, and the way in and out.
 //
@@ -12,6 +12,7 @@ import { useSurfaceLocked, LOCKED_REASON } from '../../../stores/uiStore';
 
 export function ScanControls() {
   const locked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const { scans, selectedId, select, importText, remove } = useScanStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +57,7 @@ export function ScanControls() {
       <input ref={fileRef} type="file" accept=".csv,.txt" hidden onChange={onFile} aria-label="Scan file" />
       <button
         className="btn-secondary-rf" onClick={() => fileRef.current?.click()}
-        disabled={busy || locked} title={locked ? LOCKED_REASON : 'Import a WWB, WSM or RF Explorer scan file'}
+        disabled={busy || locked} title={locked ? lockedReason : 'Import a WWB, WSM or RF Explorer scan file'}
       >
         <Upload size={13} /> {busy ? 'Importing…' : 'Import scan'}
       </button>
@@ -66,7 +67,7 @@ export function ScanControls() {
             <Download size={13} /> Export
           </a>
           <button
-            className="btn-secondary-rf" disabled={locked} title={locked ? LOCKED_REASON : 'Delete this scan'}
+            className="btn-secondary-rf" disabled={locked} title={locked ? lockedReason : 'Delete this scan'}
             onClick={() => window.confirm(`Delete scan “${selected.name}”?`) && remove(selected.id).catch(err => setError(err?.message ?? 'Delete failed'))}
             aria-label={`Delete scan ${selected.name}`}
           >

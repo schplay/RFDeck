@@ -18,6 +18,7 @@ import { Ban, LayoutGrid, List, Grid3x3, Search, ArrowUpDown, WifiOff, Lock, Unl
 import { useConnectionHealth } from '../../hooks/useConnectionHealth';
 import { channelStatus, channelPlace, batteryTone } from '../../lib/channelStatus';
 import { useBatteryThresholds } from '../../stores/batteryStore';
+import { extensions } from '../../extensions';
 import './MonitoringDashboard.css';
 
 export default function MonitoringDashboard() {
@@ -319,6 +320,8 @@ export default function MonitoringDashboard() {
           </div>
         )}
       </div>
+
+      {(extensions.dashboardPanels ?? []).map(panel => <panel.Component key={panel.id} />)}
 
       {/* Device details — opened by double-clicking a channel, or from its menu */}
       <DeviceDrawer

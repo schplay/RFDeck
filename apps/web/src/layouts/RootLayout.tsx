@@ -13,6 +13,7 @@ import { StatusBar } from '../components/StatusBar';
 import { AccountMenu } from '../components/AccountMenu';
 import { usePersonStore } from '../stores/personStore';
 import { takeSignInReturn } from '../lib/signIn';
+import { extensions, edition, useCan } from '../extensions';
 // Bundled import so the path survives base './' and the Electron file:// build.
 import logoMark from '../assets/logo-mark.svg';
 import './RootLayout.css';
@@ -41,8 +42,21 @@ const NAV: { title: string; items: { to: string; label: string; icon: LucideIcon
   ] },
 ];
 
+/** The core's pages, with an edition's own added to the sections they name. */
+const nav = NAV.map(section => ({
+  ...section,
+  items: [
+    ...section.items,
+    ...(extensions.routes ?? [])
+      .filter(r => r.nav?.section === section.title)
+      .map(r => ({ to: `/${r.path}`, label: r.label, icon: r.nav!.icon })),
+  ],
+}));
+
 export default function RootLayout() {
   const { isConnected } = useSocket();
+  const canManageSettings = useCan('settings.manage');
+  useEffect(() => { document.title = edition.productName; }, []);
   // Mobile only: the sidebar becomes an off-canvas drawer behind a hamburger.
   // Desktop ignores this state entirely — the sidebar is always visible there.
   const [navOpen, setNavOpen] = useState(false);
@@ -112,7 +126,7 @@ export default function RootLayout() {
         </button>
         <div className="brand brand-mobile">
           <img src={logoMark} alt="" className="brand-logo" />
-          RFDeck
+          {edition.productName}
           {statusDot}
         </div>
       </div>
@@ -122,7 +136,7 @@ export default function RootLayout() {
       <nav className={`sidebar ${navOpen ? 'open' : ''}`}>
         <div className="brand">
           <img src={logoMark} alt="" className="brand-logo" />
-          RFDeck
+          {edition.productName}
           {statusDot}
         </div>
         {/* Grouped by when you reach for them: during the show, preparing it,
@@ -130,7 +144,7 @@ export default function RootLayout() {
             Settings sits apart at the bottom — it is not a place you visit
             mid-show. Any link tap closes the drawer; harmless on desktop. */}
         <div className="nav-links" onClick={() => setNavOpen(false)}>
-          {NAV.map(section => (
+          {nav.map(section => (
             <div className="nav-section" key={section.title}>
               <div className="nav-section-title">{section.title}</div>
               {section.items.map(item => (
@@ -147,12 +161,14 @@ export default function RootLayout() {
             </div>
           ))}
         </div>
-        <div className="nav-footer" onClick={() => setNavOpen(false)}>
-          <NavLink to="/settings" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-            <Settings size={18} />
-            Settings
-          </NavLink>
-        </div>
+        {canManageSettings && (
+          <div className="nav-footer" onClick={() => setNavOpen(false)}>
+            <NavLink to="/settings" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+              <Settings size={18} />
+              Settings
+            </NavLink>
+          </div>
+        )}
       </nav>
       <main className="main-content">
         <header className="topbar-tools">
@@ -182,6 +198,7 @@ export default function RootLayout() {
               existed before. */}
           {/* Preferences that follow a person, and nothing else. Hidden when the
               server has no browser client configured. */}
+          {(extensions.headerItems ?? []).map(item => <item.Component key={item.id} />)}
           <AccountMenu />
           <button
             className="topbar-keys"

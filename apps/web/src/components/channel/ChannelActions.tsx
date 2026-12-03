@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Channel } from '@rfdeck/shared-types';
 import { Headphones, VolumeX, Disc } from 'lucide-react';
 import { useChannelCapture } from '../../hooks/useChannelCapture';
-import { useUiStore, LOCKED_REASON } from '../../stores/uiStore';
+import { useUiStore, useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 import { useSocket } from '../../hooks/useSocket';
 import { useChannelAudio } from '../../hooks/useChannelAudio';
 import { channelKey } from '../../lib/channelKey';
@@ -39,7 +39,8 @@ export const ChannelActions: React.FC<ChannelActionsProps> = ({
   // render — combining them with `||` across two hook calls would make the
   // hook count depend on the lock state.
   const muteLockEngaged = useUiStore(s => s.mutesLocked);
-  const surfaceLocked = useUiStore(s => s.surfaceLocked);
+  const surfaceLocked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const mutesLocked = muteLockEngaged || surfaceLocked;
 
   const { capture, error: captureError, clearError: clearCaptureError,
@@ -98,7 +99,7 @@ export const ChannelActions: React.FC<ChannelActionsProps> = ({
           onClick={handleMuteToggle}
           disabled={mutesLocked || disabled}
           title={mutesLocked
-            ? (surfaceLocked ? LOCKED_REASON : 'Mute controls are locked — unlock them from the dashboard toolbar')
+            ? (surfaceLocked ? lockedReason : 'Mute controls are locked — unlock them from the dashboard toolbar')
             : `${muteLabel} this channel`}
           aria-label={muteLabel}
         >

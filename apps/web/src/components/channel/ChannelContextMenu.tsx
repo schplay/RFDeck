@@ -8,10 +8,11 @@ import { useChannelStore } from '../../stores/channelStore';
 import { useDeviceStore, InventoryDevice } from '../../stores/deviceStore';
 import { useShowStore } from '../../stores/showStore';
 import { useLiveStore } from '../../stores/liveStore';
-import { useUiStore, LOCKED_REASON } from '../../stores/uiStore';
+import { useUiStore, useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 import { useSocket } from '../../hooks/useSocket';
 import { useChannelAudio } from '../../hooks/useChannelAudio';
 import { useChannelCapture } from '../../hooks/useChannelCapture';
+import { extensions } from '../../extensions';
 import './ChannelContextMenu.css';
 
 // Right-click a channel for the things otherwise reached through drawers and
@@ -42,7 +43,8 @@ export function ChannelContextMenu({ onOpenDevice }: Props) {
   const shows = useShowStore(s => s.shows);
   const liveShow = useLiveStore(s => s.show);
   const mutesLocked = useUiStore(s => s.mutesLocked);
-  const surfaceLocked = useUiStore(s => s.surfaceLocked);
+  const surfaceLocked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const { socket, isConnected } = useSocket();
 
   // ── Resolve what owns this channel ────────────────────────────────────
@@ -192,7 +194,7 @@ export function ChannelContextMenu({ onOpenDevice }: Props) {
         role="menuitem"
         className="ccm-item"
         disabled={mutesLocked || surfaceLocked}
-        title={surfaceLocked ? LOCKED_REASON : mutesLocked ? 'Mutes are locked' : undefined}
+        title={surfaceLocked ? lockedReason : mutesLocked ? 'Mutes are locked' : undefined}
         onClick={act(mute)}
       >
         {channel.isMuted ? <Volume2 size={14} /> : <VolumeX size={14} />}
@@ -254,6 +256,13 @@ export function ChannelContextMenu({ onOpenDevice }: Props) {
       >
         <Cable size={14} /> Patch audio…
       </button>
+
+      {(extensions.channelMenuItems?.length ?? 0) > 0 && <div className="ccm-sep" />}
+      {(extensions.channelMenuItems ?? []).map(item => (
+        <button key={item.id} role="menuitem" className="ccm-item" onClick={act(() => item.onSelect(channel.id))}>
+          {item.icon && <item.icon size={14} />} {item.label}
+        </button>
+      ))}
 
       {capture.error && <div className="ccm-error" role="status">{capture.error}</div>}
     </div>

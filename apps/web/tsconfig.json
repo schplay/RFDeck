@@ -12,7 +12,12 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "strict": true
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "@rfdeck/web-extensions": ["src/extensions/none.ts"],
+      "@rfdeck/edition": ["../../edition.json"]
+    }
   },
   "include": ["src"]
 }

@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useAudioPatch } from '../../hooks/useAudioPatch';
 import { useActiveChannels } from '../../hooks/useActiveChannels';
 import { channelKey as keyFor } from '../../lib/channelKey';
-import { useSurfaceLocked, LOCKED_REASON } from '../../stores/uiStore';
+import { useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 
 // Patch RF channels to audio inputs on the machine running RFDeck.
 //
@@ -16,6 +16,7 @@ import { useSurfaceLocked, LOCKED_REASON } from '../../stores/uiStore';
 
 export function AudioPatchSettings() {
   const surfaceLocked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const channels = useActiveChannels();
   const { devices, assignments, hint, accessProblem, loading, error, patch, reload } =
     useAudioPatch();
@@ -126,7 +127,7 @@ export function AudioPatchSettings() {
                     disabled={surfaceLocked}
                     value={current?.deviceId ?? ''}
                     title={surfaceLocked
-                      ? LOCKED_REASON
+                      ? lockedReason
                       : missing
                         ? `${current!.deviceId} is not connected to this machine right now. ` +
                           'The patch is kept and will work again when it returns.'

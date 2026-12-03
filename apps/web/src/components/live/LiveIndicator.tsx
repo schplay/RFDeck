@@ -1,5 +1,5 @@
 import React from 'react';
-import { useSurfaceLocked, LOCKED_REASON } from '../../stores/uiStore';
+import { useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 import { useLiveStore } from '../../stores/liveStore';
 import './GoLivePanel.css';
 
@@ -14,6 +14,7 @@ export function LiveIndicator() {
   // Standing down stops tracking, recording and detection for the whole rig.
   // If anything belongs behind the lock, this does.
   const surfaceLocked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   // Not live is a state too, and saying so is what makes LIVE mean something.
   if (!live) return <div className="live-standby" title="Nothing is being tracked or recorded. Go live from the Dashboard.">NOT LIVE</div>;
 
@@ -47,7 +48,7 @@ export function LiveIndicator() {
         className="live-stand-down"
         onClick={confirm}
         disabled={busy || surfaceLocked}
-        title={surfaceLocked ? LOCKED_REASON : undefined}
+        title={surfaceLocked ? lockedReason : undefined}
       >
         {busy ? 'Standing down…' : 'Stand Down'}
       </button>

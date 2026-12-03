@@ -9,6 +9,7 @@ import { AudioPatchSettings } from './AudioPatch';
 import { AES67RoutingSettings } from './AES67Routing';
 import { RecordingSettings } from './RecordingSettings';
 import { CloudSettings } from './CloudSettings';
+import { extensions, useCan } from '../../extensions';
 import './Settings.css';
 
 interface AppSettings {
@@ -237,6 +238,7 @@ export default function Settings() {
   // someone straight to the thing they asked for rather than to the top.
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') ?? 'audio');
+  const canManage = useCan('settings.manage');
   const [settings, setSettings] = useState<AppSettings>({
     aes67MulticastIp: '239.69.0.1',
     aes67Port: 5004,
@@ -282,6 +284,10 @@ export default function Settings() {
     }
   };
 
+  // The server refuses the changes as well; this keeps the page from offering them.
+  if (!canManage) {
+    return <div className="settings-page"><p className="settings-desc">Your role doesn’t include changing settings.</p></div>;
+  }
   if (loading) return <div className="settings-page">Loading settings...</div>;
 
   return (
@@ -310,7 +316,18 @@ export default function Settings() {
           <Tabs.Trigger value="display" className="tabs-trigger">
             <Gauge size={16} /> Display
           </Tabs.Trigger>
+          {(extensions.settingsPanels ?? []).map(panel => (
+            <Tabs.Trigger key={panel.id} value={`ext-${panel.id}`} className="tabs-trigger">
+              <panel.icon size={16} /> {panel.label}
+            </Tabs.Trigger>
+          ))}
         </Tabs.List>
+
+        {(extensions.settingsPanels ?? []).map(panel => (
+          <Tabs.Content key={panel.id} value={`ext-${panel.id}`} className="tabs-content">
+            <panel.Component />
+          </Tabs.Content>
+        ))}
 
         {/* Per-browser preferences, unlike every other tab: the person at FOH
             and the person on the backstage tablet can reasonably want

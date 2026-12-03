@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useSurfaceLocked, LOCKED_REASON } from '../../stores/uiStore';
+import { useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 import { Radio } from 'lucide-react';
 import { useLiveStore } from '../../stores/liveStore';
 import { useShowStore } from '../../stores/showStore';
@@ -15,6 +15,7 @@ import './GoLivePanel.css';
 
 export function GoLivePanel() {
   const surfaceLocked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const { goLive, busy, error } = useLiveStore();
   const { shows, fetchShows, loaded } = useShowStore();
   const inventory = useDeviceStore(s => s.inventory);
@@ -65,7 +66,7 @@ export function GoLivePanel() {
           className="gl-button"
           onClick={() => goLive(showId || null)}
           disabled={busy || surfaceLocked}
-          title={surfaceLocked ? LOCKED_REASON : undefined}
+          title={surfaceLocked ? lockedReason : undefined}
         >
           <Radio size={22} />
           {busy ? 'Going live…' : 'Go Live'}

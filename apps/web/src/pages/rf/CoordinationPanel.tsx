@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Compass, Lock } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { useSurfaceLocked, LOCKED_REASON } from '../../stores/uiStore';
+import { useSurfaceLocked, useLockedReason } from '../../stores/uiStore';
 import { useScanStore } from '../../stores/scanStore';
 
 // Frequency coordination: a clean set of carriers for the rig that is
@@ -51,6 +51,7 @@ const FAMILY_LABEL: Record<string, string> = {
 
 export function CoordinationPanel() {
   const locked = useSurfaceLocked();
+  const lockedReason = useLockedReason();
   const [devices, setDevices] = useState<RigDevice[]>([]);
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   const [transmitterCount, setTransmitterCount] = useState(0);
@@ -162,7 +163,7 @@ export function CoordinationPanel() {
                         aria-label={`Band for ${d.name}`}
                         value={d.band ?? ''}
                         disabled={locked}
-                        title={locked ? LOCKED_REASON : undefined}
+                        title={locked ? lockedReason : undefined}
                         onChange={e => declare(d, e.target.value || null)}
                       >
                         <option value="">Declare band…</option>
@@ -284,7 +285,7 @@ export function CoordinationPanel() {
                 className="btn-secondary-rf"
                 onClick={apply}
                 disabled={locked || busy !== null || moved.length === 0}
-                title={locked ? LOCKED_REASON : undefined}
+                title={locked ? lockedReason : undefined}
               >
                 {locked && <Lock size={14} />}
                 {busy === 'apply' ? 'Tuning…' : `Apply — retune ${moved.length}`}

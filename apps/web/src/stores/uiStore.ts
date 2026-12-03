@@ -1,3 +1,4 @@
+import { useCan } from '../extensions';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -52,10 +53,25 @@ export const useUiStore = create<UiStore>()(
  * One place to ask, so a control added later is either covered or visibly not —
  * rather than each caller reading the flag and one of them forgetting.
  */
+/**
+ * Are controls that change the rig inert here? When the surface is locked, or
+ * when the person signed in to an edition with roles isn't allowed to change
+ * the rig.
+ */
 export function useSurfaceLocked(): boolean {
-  return useUiStore(s => s.surfaceLocked);
+  const locked = useUiStore(s => s.surfaceLocked);
+  const permitted = useCan('devices.control');
+  return locked || !permitted;
 }
 
 /** The reason a control is inert, for a tooltip that explains rather than sulks. */
 export const LOCKED_REASON =
   'The surface is locked. Unlock it in the header to make changes.';
+
+/** Why controls are inert for a person whose role doesn't allow changing the rig. */
+export const NOT_PERMITTED_REASON = 'Your role doesn’t include changing the rig.';
+
+/** The reason, for whichever of the two it is. */
+export function useLockedReason(): string {
+  return useCan('devices.control') ? LOCKED_REASON : NOT_PERMITTED_REASON;
+}
