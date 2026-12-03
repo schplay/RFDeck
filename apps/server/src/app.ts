@@ -94,7 +94,11 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
   // operator confirms the short form of it at pairing.
   app.decorate('tlsFingerprint', tls.spki);
 
-  const ctx = makeExtensionContext({ edition, dataDir, devices: () => (app as any).deviceManager });
+  const ctx = makeExtensionContext({
+    edition, dataDir,
+    devices: () => (app as any).deviceManager,
+    cloud: () => (app as any).cloud,
+  });
   app.decorate('edition', edition);
   app.decorate('extensions', extensions);
   app.decorate('extensionContext', ctx);

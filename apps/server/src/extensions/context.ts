@@ -3,7 +3,14 @@ import { prisma } from '../db';
 import { log } from '../logger';
 import { encryptSecret, decryptSecret } from '../auth/secretBox';
 import type { Edition } from '../edition';
-import type { CoreChannel, ExtensionContext } from './types';
+import type { CoreChannel, ExtensionContext, MerosAccess } from './types';
+import type { MerosClient, MerosSession } from '../cloud/merosClient';
+
+/** The parts of the cloud service an extension context reads. */
+export interface CloudSource {
+  meros: MerosClient | null;
+  instanceSession: MerosSession | null;
+}
 
 /** The parts of the device manager an extension context reads. */
 export interface DeviceSource extends EventEmitter {
@@ -18,6 +25,7 @@ export function makeExtensionContext(opts: {
   edition: Edition;
   dataDir: string;
   devices: () => DeviceSource | undefined;
+  cloud?: () => CloudSource | undefined;
 }): ExtensionContext {
   return {
     edition: opts.edition,
@@ -48,6 +56,18 @@ export function makeExtensionContext(opts: {
       info: m => log.info(`[Extension] ${m}`),
       warn: m => log.warn(`[Extension] ${m}`),
       error: m => log.error(`[Extension] ${m}`),
+    },
+    meros(): MerosAccess | null {
+      const cloud = opts.cloud?.();
+      const client = cloud?.meros;
+      if (!cloud || !client) return null;
+      return {
+        run: (command, input = {}) => client.run(command, input),
+        runAsInstance: (command, input = {}) => {
+          if (!cloud.instanceSession) throw new Error('This install has no link to Meros');
+          return client.run(command, input, cloud.instanceSession);
+        },
+      };
     },
     onCoreEvent(event, listener) {
       const source = opts.devices();

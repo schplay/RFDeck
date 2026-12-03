@@ -30,6 +30,8 @@ import { CloudStatus } from './types';
 export class CloudService {
   readonly configured: boolean;
   private readonly link: CloudLink | null;
+  /** The meros-client helper, for extensions (see extensions/context.ts). Null when not configured. */
+  meros: MerosClient | null = null;
   private readonly entitlements: Entitlements | null;
   /** Show files. Null when the cloud is not configured. */
   readonly showFiles: ShowFiles | null;
@@ -68,6 +70,7 @@ export class CloudService {
     // Every call to Meros goes through the shared meros-client helper, except
     // the signed data feeds (see feeds.ts).
     const meros = new MerosClient(config);
+    this.meros = meros;
     const announce = () => void this.announce();
     this.link = new CloudLink(config, meros, announce);
     this.entitlements = new Entitlements(this.link, announce);
@@ -125,6 +128,11 @@ export class CloudService {
   }
 
   // ── Linking, for the routes ───────────────────────────────────────────────
+
+  /** The instance link's helper session, for extensions acting as this instance. */
+  get instanceSession() {
+    return this.link?.session ?? null;
+  }
 
   async unlink(): Promise<{ unlinked: boolean }> {
     if (!this.link) return { unlinked: false };

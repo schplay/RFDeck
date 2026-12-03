@@ -22,6 +22,7 @@ import { extensionSpecifiers, loadExtensions } from './load';
 import { attachAlertTargets } from '../notify/dispatcher';
 import { CORE_EDITION, readEdition } from '../edition';
 import type { RfdeckExtension } from './types';
+import { MerosClient, resolveMerosClientBinary } from '../cloud/merosClient';
 
 /** A device manager stand-in: channels and alert events. */
 function devices() {
@@ -139,6 +140,51 @@ describe('the edition', () => {
       expect(readEdition({ RFDECK_EDITION_FILE: file })).toMatchObject({ id: 'paid', productName: 'Paid Edition' });
       fs.writeFileSync(file, '{"id": "half"}');
       expect(readEdition({ RFDECK_EDITION_FILE: file })).toEqual(CORE_EDITION);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Meros, for an extension', () => {
+  it('is absent on an install with no Meros configuration', () => {
+    const ctx = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined, cloud: () => ({ meros: null, instanceSession: null }) });
+    expect(ctx.meros()).toBeNull();
+  });
+
+  it("runs commands through the core's helper, with the core's state", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfdeck-ext-meros-'));
+    try {
+      const client = new MerosClient(
+        { baseUrl: 'fake:', clientId: 'rfdeck-server', browserClientId: null, packKeys: new Map() },
+        resolveMerosClientBinary(),
+        { stateDir: path.join(dir, 'meros'), keyFile: path.join(dir, 'meros.key') },
+      );
+      const ctx = makeExtensionContext({
+        edition: CORE_EDITION, dataDir: dir, devices: () => undefined,
+        cloud: () => ({ meros: client, instanceSession: null }),
+      });
+      const keys = await ctx.meros()!.run<{ server: Record<string, string> }>('fake.keys');
+      expect(Object.keys(keys.server).length).toBeGreaterThan(0);
+      expect(await ctx.meros()!.run('server.status', { keys: keys.server })).toMatchObject({ active: false });
+      // No link, so nothing can act as the instance.
+      expect(() => ctx.meros()!.runAsInstance('signin.status')).toThrow(/no link/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
+describe('the build date', () => {
+  it('is read when the build stamps it, and ignored when malformed', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rfdeck-edition-'));
+    try {
+      const file = path.join(dir, 'edition.json');
+      const base = { id: 'paid', productName: 'Paid', appId: 'com.example.paid', about: 'An edition.' };
+      fs.writeFileSync(file, JSON.stringify({ ...base, buildDate: '2026-12-03' }));
+      expect(readEdition({ RFDECK_EDITION_FILE: file }).buildDate).toBe('2026-12-03');
+      fs.writeFileSync(file, JSON.stringify({ ...base, buildDate: 'yesterday' }));
+      expect(readEdition({ RFDECK_EDITION_FILE: file }).buildDate).toBeUndefined();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

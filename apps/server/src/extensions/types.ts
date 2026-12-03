@@ -98,6 +98,18 @@ export interface CoreReadApi {
   shows(): Promise<CoreShow[]>;
 }
 
+/**
+ * Meros, through the core's meros-client helper: the same issuer, product,
+ * signing keys and state directory (so the same device identity) as the
+ * core's own cloud calls. See meros-client's docs/cli.md for the commands.
+ */
+export interface MerosAccess {
+  /** Run a command with no sign-in session. Input overrides the core's settings, `keys` included. */
+  run<T = any>(command: string, input?: Record<string, unknown>): Promise<T>;
+  /** Run a command as this instance's link to Meros (session `instance`). */
+  runAsInstance<T = any>(command: string, input?: Record<string, unknown>): Promise<T>;
+}
+
 /** What the core hands an extension: the things a feature needs, by interface. */
 export interface ExtensionContext {
   core: CoreReadApi;
@@ -118,6 +130,12 @@ export interface ExtensionContext {
     warn(message: string): void;
     error(message: string): void;
   };
+  /**
+   * Meros, or null when this install has no Meros configuration. Its errors
+   * are the core's: `CloudOffline`, `CloudRefused` (with Meros's `code`) and
+   * `CloudLocalState`, by name.
+   */
+  meros(): MerosAccess | null;
   /** Device manager events, such as `alert`, to listen to. Listening only. */
   onCoreEvent(event: string, listener: (...args: any[]) => void): void;
 }
