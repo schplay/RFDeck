@@ -807,17 +807,24 @@ as `RFDeck Setup 1.0.0.exe`.
 
 ## License
 
-Private / Proprietary — All rights reserved.
+RFDeck is source available under the
+[Meros Non-Commercial Public License](LICENSE.md) (MNCPL) v1.1.
 
-That is the state today, not the intended one. RFDeck is planned to ship as a
-free, open-source desktop application, with a paid edition aimed at
-organisations and venues, and optional features provided through a linked cloud
-account, which is the identity provider and the home of the shared services
-those features are built on, rather than anything RFDeck runs itself.
+- **Use it for anything, including making money.** Run your real shows, your
+  church, your touring production, your company, and charge your clients for
+  the work you do with it.
+- **Modify it, fork it and share it**, as long as you are not charging anyone
+  for the software itself.
+- **Only Meros may supply RFDeck for money:** selling it, hosting it as a paid
+  service, or bundling it into a paid product or piece of hardware. That never
+  expires.
 
-The paid edition is not built: it is blocked on separating the repository and
-building licence enforcement, and no feature should assume an enforcement
-mechanism that does not exist yet.
+Third-party components keep their own licenses; see
+[THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). Contributions need a signed
+contributor license agreement; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+"RFDeck" and "Meros" are trademarks of Meros Inc., and the license grants no
+rights to them beyond describing the software accurately.
 
 The cloud features are built and work on an install linked to a cloud account.
 Three of them (configuration backup, the inventory listing and TV-occupancy
