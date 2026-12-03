@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { log } from '../logger';
+import { isLoopback } from '../auth/pinAuth';
 import type { AuthDecision, AuthRequest, ExtensionContext, RfdeckExtension } from './types';
 
 /** An HTTP request, as authorizers see it. */
@@ -7,6 +8,7 @@ export function httpAuthRequest(request: FastifyRequest): AuthRequest {
   return {
     transport: 'http',
     ip: request.ip,
+    fromThisComputer: isLoopback(request.ip),
     method: request.method,
     path: request.url.split('?')[0],
     headers: request.headers,
@@ -24,6 +26,7 @@ export function socketAuthRequest(handshake: {
   return {
     transport: 'socket',
     ip: handshake.address,
+    fromThisComputer: isLoopback(handshake.address),
     method: 'GET',
     path: '/socket.io',
     headers: handshake.headers,

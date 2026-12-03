@@ -2,6 +2,7 @@ import type { EventEmitter } from 'events';
 import { prisma } from '../db';
 import { log } from '../logger';
 import { encryptSecret, decryptSecret } from '../auth/secretBox';
+import { getAuthState, isTokenValid } from '../auth/pinAuth';
 import type { Edition } from '../edition';
 import type { CoreChannel, ExtensionContext, MerosAccess } from './types';
 import type { MerosClient, MerosSession } from '../cloud/merosClient';
@@ -56,6 +57,20 @@ export function makeExtensionContext(opts: {
       info: m => log.info(`[Extension] ${m}`),
       warn: m => log.warn(`[Extension] ${m}`),
       error: m => log.error(`[Extension] ${m}`),
+    },
+    pin: {
+      async enabled() {
+        return (await getAuthState()).enabled;
+      },
+      tokenOf(request) {
+        const header = request.headers['x-rfdeck-token'];
+        if (typeof header === 'string' && header) return header;
+        if (request.transport === 'socket' && typeof request.auth.token === 'string') return request.auth.token;
+        // A plain navigation can't set headers, so a GET may carry it as a query.
+        if (request.method === 'GET' && typeof request.query.token === 'string') return request.query.token;
+        return undefined;
+      },
+      tokenValid: token => isTokenValid(token),
     },
     meros(): MerosAccess | null {
       const cloud = opts.cloud?.();

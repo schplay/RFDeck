@@ -190,3 +190,21 @@ describe('the build date', () => {
     }
   });
 });
+
+describe('the PIN, for an extension', () => {
+  it('finds the token a request carries, however it carries it', () => {
+    const ctx = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined });
+    const base = { ip: '10.0.0.9', fromThisComputer: false, path: '/api/x', auth: {}, query: {}, headers: {} };
+    expect(ctx.pin.tokenOf({ ...base, transport: 'http', method: 'POST', headers: { 'x-rfdeck-token': 'h' } })).toBe('h');
+    expect(ctx.pin.tokenOf({ ...base, transport: 'http', method: 'GET', query: { token: 'q' } })).toBe('q');
+    // A token in a URL is accepted for reading only, as the core's gate does.
+    expect(ctx.pin.tokenOf({ ...base, transport: 'http', method: 'POST', query: { token: 'q' } })).toBeUndefined();
+    expect(ctx.pin.tokenOf({ ...base, transport: 'socket', method: 'GET', auth: { token: 's' } })).toBe('s');
+    expect(ctx.pin.tokenValid('not-a-session')).toBe(false);
+  });
+
+  it('judges this computer the way the core does', () => {
+    expect(socketAuthRequest({ address: '::ffff:127.0.0.1', headers: {} }).fromThisComputer).toBe(true);
+    expect(socketAuthRequest({ address: '10.0.0.9', headers: {} }).fromThisComputer).toBe(false);
+  });
+});

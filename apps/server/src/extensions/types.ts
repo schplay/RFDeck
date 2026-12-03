@@ -32,6 +32,8 @@ export interface Principal {
 export interface AuthRequest {
   transport: 'http' | 'socket';
   ip: string;
+  /** From the computer RFDeck runs on (loopback), as the core's own gate judges it. */
+  fromThisComputer: boolean;
   method: string;
   /** The path without the query string. `/socket.io` for a socket. */
   path: string;
@@ -110,6 +112,20 @@ export interface MerosAccess {
   runAsInstance<T = any>(command: string, input?: Record<string, unknown>): Promise<T>;
 }
 
+/**
+ * The core's PIN, which stays an auth option of its own in every edition. An
+ * edition that adds sign-in beside it reads the PIN through this rather than
+ * deciding for itself what a PIN session is.
+ */
+export interface PinAccess {
+  /** Whether an administrator has turned the PIN on. */
+  enabled(): Promise<boolean>;
+  /** The PIN token a request carries: its header, a GET's `token` query, or a socket's `auth.token`. */
+  tokenOf(request: AuthRequest): string | undefined;
+  /** Whether that token is a live PIN session. */
+  tokenValid(token: string | undefined): boolean;
+}
+
 /** What the core hands an extension: the things a feature needs, by interface. */
 export interface ExtensionContext {
   core: CoreReadApi;
@@ -136,6 +152,7 @@ export interface ExtensionContext {
    * `CloudLocalState`, by name.
    */
   meros(): MerosAccess | null;
+  pin: PinAccess;
   /** Device manager events, such as `alert`, to listen to. Listening only. */
   onCoreEvent(event: string, listener: (...args: any[]) => void): void;
 }
