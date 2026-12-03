@@ -90,6 +90,11 @@ linux:
   maintainer: RFDeck
 
 deb:
+  # The workspace name, @rfdeck/desktop, isn't a valid Debian package name. Set
+  # here rather than by renaming the app, because Electron names the folder
+  # holding the user's database after the app's name.
+  packageName: rfdeck
+  artifactName: rfdeck_${version}_${arch}.${ext}
   depends:
     - alsa-utils
 

@@ -3,6 +3,7 @@
   "license": "SEE LICENSE IN ../../LICENSE.md",
   "version": "1.0.0",
   "private": true,
+  "homepage": "https://github.com/schplay/rfdeck",
   "type": "module",
   "main": "dist/main.js",
   "scripts": {
