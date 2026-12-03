@@ -203,6 +203,14 @@ describe('the PIN, for an extension', () => {
     expect(ctx.pin.tokenValid('not-a-session')).toBe(false);
   });
 
+  it("knows which paths the core opens without the PIN", () => {
+    const ctx = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined });
+    expect(ctx.pin.isOpen('GET', '/api/auth/status')).toBe(true);
+    expect(ctx.pin.isOpen('GET', '/api/live')).toBe(true);
+    expect(ctx.pin.isOpen('POST', '/api/live')).toBe(false);
+    expect(ctx.pin.isOpen('GET', '/api/inventory')).toBe(false);
+  });
+
   it('judges this computer the way the core does', () => {
     expect(socketAuthRequest({ address: '::ffff:127.0.0.1', headers: {} }).fromThisComputer).toBe(true);
     expect(socketAuthRequest({ address: '10.0.0.9', headers: {} }).fromThisComputer).toBe(false);

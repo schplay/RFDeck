@@ -63,7 +63,9 @@ export type Permission =
   /** Change settings, including access and the cloud link. */
   | 'settings.manage'
   /** Change the rig: mute, frequency, gain. */
-  | 'devices.control';
+  | 'devices.control'
+  /** Change who can reach RFDeck: the PIN and remote access. */
+  | 'access.manage';
 
 export interface WebExtensionRegistry {
   routes?: ExtensionRoute[];

@@ -124,6 +124,12 @@ export interface PinAccess {
   tokenOf(request: AuthRequest): string | undefined;
   /** Whether that token is a live PIN session. */
   tokenValid(token: string | undefined): boolean;
+  /**
+   * Whether the core lets this through without the PIN: how a client finds out
+   * it must sign in, the Micboard's reads, the return from Meros's sign-in page.
+   * An edition that requires sign-in leaves these open too.
+   */
+  isOpen(method: string, path: string): boolean;
 }
 
 /** What the core hands an extension: the things a feature needs, by interface. */

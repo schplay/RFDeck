@@ -239,6 +239,7 @@ export default function Settings() {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') ?? 'audio');
   const canManage = useCan('settings.manage');
+  const canManageAccess = useCan('access.manage');
   const [settings, setSettings] = useState<AppSettings>({
     aes67MulticastIp: '239.69.0.1',
     aes67Port: 5004,
@@ -310,9 +311,9 @@ export default function Settings() {
           <Tabs.Trigger value="cloud" className="tabs-trigger">
             <Cloud size={16} /> Cloud
           </Tabs.Trigger>
-          <Tabs.Trigger value="access" className="tabs-trigger">
+          {canManageAccess && <Tabs.Trigger value="access" className="tabs-trigger">
             <ShieldCheck size={16} /> Remote Access
-          </Tabs.Trigger>
+          </Tabs.Trigger>}
           <Tabs.Trigger value="display" className="tabs-trigger">
             <Gauge size={16} /> Display
           </Tabs.Trigger>
@@ -348,9 +349,9 @@ export default function Settings() {
           <CloudSettings />
         </Tabs.Content>
 
-        <Tabs.Content value="access" className="tabs-content">
+        {canManageAccess && <Tabs.Content value="access" className="tabs-content">
           <RemoteAccessSettings />
-        </Tabs.Content>
+        </Tabs.Content>}
 
         <Tabs.Content value="alerts" className="tabs-content">
           <div className="settings-card">

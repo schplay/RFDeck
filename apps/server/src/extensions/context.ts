@@ -3,6 +3,7 @@ import { prisma } from '../db';
 import { log } from '../logger';
 import { encryptSecret, decryptSecret } from '../auth/secretBox';
 import { getAuthState, isTokenValid } from '../auth/pinAuth';
+import { needsNoPin } from '../auth/openPaths';
 import type { Edition } from '../edition';
 import type { CoreChannel, ExtensionContext, MerosAccess } from './types';
 import type { MerosClient, MerosSession } from '../cloud/merosClient';
@@ -71,6 +72,7 @@ export function makeExtensionContext(opts: {
         return undefined;
       },
       tokenValid: token => isTokenValid(token),
+      isOpen: (method, path) => needsNoPin(method, path),
     },
     meros(): MerosAccess | null {
       const cloud = opts.cloud?.();
