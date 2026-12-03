@@ -1,5 +1,6 @@
 {
   "name": "@rfdeck/shared-types",
+  "license": "SEE LICENSE IN ../../LICENSE.md",
   "version": "1.0.0",
   "type": "module",
   "main": "dist/index.js",

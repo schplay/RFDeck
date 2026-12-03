@@ -1,5 +1,6 @@
 {
   "name": "@rfdeck/web",
+  "license": "SEE LICENSE IN ../../LICENSE.md",
   "private": true,
   "version": "1.0.0",
   "type": "module",

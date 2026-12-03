@@ -1,5 +1,6 @@
 {
   "name": "@rfdeck/desktop",
+  "license": "SEE LICENSE IN ../../LICENSE.md",
   "version": "1.0.0",
   "private": true,
   "type": "module",

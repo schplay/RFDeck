@@ -1,5 +1,6 @@
 {
   "name": "@rfdeck/server",
+  "license": "SEE LICENSE IN ../../LICENSE.md",
   "version": "1.0.0",
   "private": true,
   "main": "dist/server.js",
