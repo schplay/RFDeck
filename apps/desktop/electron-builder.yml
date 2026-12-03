@@ -35,6 +35,9 @@ extraResources:
     to: app/server/dist
   - from: ../server/prisma/schema.prisma
     to: app/server/prisma/schema.prisma
+  # Which edition this is: its name, for the window, the web header and /health.
+  - from: ../../edition.json
+    to: edition.json
   # The meros-client helper every call to Meros Cloud goes through, built for
   # this platform. The server finds it beside its own build, at server/bin.
   - from: ../server/bin

@@ -29,13 +29,42 @@ const paths = app.isPackaged
       serverDir: path.join(process.resourcesPath, 'app', 'server'),
       serverJs:  path.join(process.resourcesPath, 'app', 'server', 'dist', 'server.js'),
       schema:    path.join(process.resourcesPath, 'app', 'server', 'prisma', 'schema.prisma'),
+      edition:   path.join(process.resourcesPath, 'edition.json'),
     }
   : {
       webIndex:  path.join(__dirname, '../../web/dist/index.html'),
       serverDir: path.join(__dirname, '../../server'),
       serverJs:  path.join(__dirname, '../../server/dist/server.js'),
       schema:    path.join(__dirname, '../../server/prisma/schema.prisma'),
+      edition:   path.join(__dirname, '../../../edition.json'),
     };
+
+/**
+ * Which edition this is (see edition.json). The window title comes from it,
+ * and the server is told where it is, so an edition's name reaches every
+ * place the core shows one.
+ */
+function readEdition(): { productName: string } {
+  try {
+    const edition = JSON.parse(fs.readFileSync(paths.edition, 'utf8'));
+    if (typeof edition?.productName === 'string') return edition;
+  } catch { /* the core's name below */ }
+  return { productName: 'RFDeck' };
+}
+
+/**
+ * The extensions this build carries, from its own package manifest's
+ * `rfdeckExtensions`. The core's lists none.
+ */
+function extensionList(): string[] {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8'));
+    const list = manifest?.rfdeckExtensions;
+    return Array.isArray(list) ? list.filter((s: unknown) => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 // Where the bundled ffmpeg ended up.
 //
@@ -103,6 +132,7 @@ function databaseUrl(): string {
 
 async function createWindow() {
   mainWindow = new BrowserWindow({
+    title: readEdition().productName,
     width: 1280,
     height: 800,
     webPreferences: {
@@ -263,6 +293,8 @@ async function startServer() {
       // The desktop edition: it links to Meros through the system browser on
       // this computer, and reports itself as the desktop app.
       RFDECK_EDITION: 'desktop',
+      RFDECK_EDITION_FILE: paths.edition,
+      ...(extensionList().length > 0 ? { RFDECK_EXTENSIONS: JSON.stringify(extensionList()) } : {}),
       DATABASE_URL: dbUrl,
       PRISMA_SCHEMA_PATH: paths.schema,
       // Where the built UI is, so the sidecar can serve it over HTTP.
