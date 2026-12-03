@@ -7,7 +7,7 @@ import { useFrequencyHistoryStore, FrequencyChangeEvent } from '../stores/freque
 import { useRfEventStore, RfEvent } from '../stores/rfEventStore';
 import { useShowStore } from '../stores/showStore';
 import { useBatteryStore, BatteryEstimate, BatteryThresholds } from '../stores/batteryStore';
-import { getToken, serverOrigin } from '../lib/api';
+import { serverOrigin, socketAuth } from '../lib/api';
 import { Channel, Alert, Show, Performer } from '@rfdeck/shared-types';
 import { usePerformerStore } from '../stores/performerStore';
 import { useCloudStore } from '../stores/cloudStore';
@@ -40,7 +40,8 @@ function getSocket(): Socket {
   const isMicboard = window.location.hash.startsWith('#/micboard');
 
   _socket = io(SOCKET_URL, {
-    auth: { token: getToken(), micboard: isMicboard },
+    // Read on every (re)connect, so a sign-in after the page loaded is carried.
+    auth: cb => cb({ ...socketAuth(), micboard: isMicboard }),
     timeout: 5_000,
     reconnectionDelayMax: 2_000,
   });

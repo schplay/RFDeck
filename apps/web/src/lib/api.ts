@@ -48,6 +48,62 @@ export function setPinRequiredHandler(fn: (() => void) | null): void {
   onPinRequired = fn;
 }
 
+// What an edition adds to every request and socket: a signed-in user's token,
+// say. Set from the extension registry (see ../extensions/index.ts).
+let extraHeaders: () => Record<string, string> = () => ({});
+let extraSocketAuth: () => Record<string, unknown> = () => ({});
+let onOtherUnauthorized: ((code: string) => void) | null = null;
+
+export function setRequestHeaders(fn: () => Record<string, string>): void { extraHeaders = fn; }
+export function setSocketAuth(fn: () => Record<string, unknown>): void { extraSocketAuth = fn; }
+/** Called when the server refuses a request for a reason other than the PIN. */
+export function setUnauthorizedHandler(fn: ((code: string) => void) | null): void { onOtherUnauthorized = fn; }
+
+/** Who this browser is, for every request to the server. */
+export function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return { ...(token ? { 'x-rfdeck-token': token } : {}), ...extraHeaders() };
+}
+
+/** Who this browser is, for the socket handshake. */
+export function socketAuth(): Record<string, unknown> {
+  return { token: getToken(), ...extraSocketAuth() };
+}
+
+function noticeUnauthorized(code: unknown): void {
+  if (code === 'PIN_REQUIRED') {
+    setToken(null);
+    onPinRequired?.();
+  } else if (typeof code === 'string' && code) {
+    onOtherUnauthorized?.(code);
+  }
+}
+
+// Every request to the server carries who this browser is, however it is made.
+//
+// Only apiFetch used to add the PIN token, and sixteen calls go straight to
+// fetch: with a PIN set, a browser on another machine was refused its settings,
+// its inventory and discovery, whatever it had entered. Wrapping fetch once
+// covers them all, and whatever is added later.
+if (typeof window !== 'undefined' && !(window.fetch as any).__rfdeckAuth) {
+  const nativeFetch = window.fetch.bind(window);
+  const wrapped = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!url.startsWith(API_BASE)) return nativeFetch(input, init);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    for (const [name, value] of Object.entries(authHeaders())) {
+      if (!headers.has(name)) headers.set(name, value);
+    }
+    const res = await nativeFetch(input, { ...init, headers });
+    if (res.status === 401) {
+      void res.clone().json().then(body => noticeUnauthorized(body?.code)).catch(() => {});
+    }
+    return res;
+  };
+  (wrapped as any).__rfdeckAuth = true;
+  window.fetch = wrapped as typeof window.fetch;
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
@@ -56,7 +112,7 @@ export class ApiError extends Error {
 }
 
 export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
+  // Who this browser is goes on by the fetch wrapper above.
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
@@ -65,17 +121,13 @@ export async function apiFetch<T = unknown>(path: string, init: RequestInit = {}
       // every bodyless POST and DELETE routed through here — revoke-all, clear
       // alerts, delete show, unsubscribe — while calls that send a body worked.
       ...(init.body != null ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { 'x-rfdeck-token': token } : {}),
       ...(init.headers ?? {}),
     },
   });
 
   if (res.status === 401) {
+    // The fetch wrapper has already raised the right prompt.
     const body = await res.json().catch(() => ({}));
-    if (body?.code === 'PIN_REQUIRED') {
-      setToken(null);
-      onPinRequired?.();
-    }
     throw new ApiError(body?.error ?? 'Authentication required', 401, body?.code);
   }
 
