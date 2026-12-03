@@ -1,4 +1,4 @@
-appId: com.rfdeck.desktop
+appId: com.meros.rfdeck
 productName: RFDeck
 directories:
   output: release

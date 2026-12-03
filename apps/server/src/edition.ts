@@ -30,7 +30,7 @@ export interface Edition {
 export const CORE_EDITION: Edition = {
   id: 'rfdeck',
   productName: 'RFDeck',
-  appId: 'com.rfdeck.desktop',
+  appId: 'com.meros.rfdeck',
   about: 'Monitoring for wireless microphones and in-ear monitors, across brands.',
 };
 
