@@ -14,6 +14,8 @@ import { listAudioInputDevices } from '../audio/deviceList';
 import { prisma } from '../db';
 import { log } from '../logger';
 import { isRequestAuthorized } from '../auth/pinAuth';
+import { authorizeByExtensions, socketAuthRequest } from '../extensions/gate';
+import type { ExtensionContext, RfdeckExtension } from '../extensions/types';
 
 export default fp(async (fastify, opts) => {
   const io = new Server(fastify.server, {
@@ -126,6 +128,26 @@ export default fp(async (fastify, opts) => {
   // arrive over the socket rather than REST, so guarding only REST would leave
   // the actual attack surface open. No-op on the default open configuration.
   io.use(async (socket, next) => {
+    // Extensions decide first, as for HTTP. Their failure is closed.
+    const extensions = ((fastify as any).extensions ?? []) as RfdeckExtension[];
+    if (extensions.length > 0) {
+      try {
+        const decision = await authorizeByExtensions(
+          extensions,
+          socketAuthRequest(socket.handshake as any),
+          (fastify as any).extensionContext as ExtensionContext,
+        );
+        if (decision.result === 'allow') {
+          socket.data.principal = decision.principal ?? null;
+          if (decision.principal?.readOnly) socket.data.readOnly = true;
+          return next();
+        }
+        if (decision.result === 'deny') return next(new Error(decision.code));
+      } catch (err) {
+        log.error(`[Extensions] An authorizer failed on a socket: ${(err as Error).message}`);
+        return next(new Error('AUTHORIZATION_FAILED'));
+      }
+    }
     try {
       const token = (socket.handshake.auth?.token
                   ?? socket.handshake.headers['x-rfdeck-token']) as string | undefined;

@@ -1,6 +1,7 @@
 import type { EventEmitter } from 'events';
 import { log } from '../logger';
 import type { OutboundAlert } from './alert';
+import type { AlertTarget } from '../extensions/types';
 import { dispatchToPush } from './push';
 
 // Fan an alert out to everything that has asked to be told.
@@ -23,5 +24,16 @@ export function attachAlertDispatcher(source: EventEmitter): void {
     void dispatchToPush(alert).catch(err => {
       log.warn(`[notify] Dispatch failed: ${err?.message ?? err}`);
     });
+  });
+}
+
+/** An extension's alert targets, fed by the same alerts, with the same isolation. */
+export function attachAlertTargets(source: EventEmitter, targets: AlertTarget[]): void {
+  source.on('alert', (alert: OutboundAlert) => {
+    for (const target of targets) {
+      void target.deliver(alert).catch(err => {
+        log.warn(`[notify] ${target.name} could not deliver an alert: ${err?.message ?? err}`);
+      });
+    }
   });
 }
