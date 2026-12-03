@@ -6,7 +6,7 @@
   "main": "dist/server.js",
   "merosClient": {
     "repository": "https://github.com/meros-co/meros-client",
-    "rev": "774eb189ef9b15265ce7f4b0e3fd7afaa9c66504"
+    "rev": "756886f865c4cebb9ba1ea096901da3bbcd04774"
   },
   "scripts": {
     "build": "tsc",
