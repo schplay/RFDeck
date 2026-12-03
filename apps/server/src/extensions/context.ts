@@ -28,9 +28,11 @@ export function makeExtensionContext(opts: {
   dataDir: string;
   devices: () => DeviceSource | undefined;
   cloud?: () => CloudSource | undefined;
+  shape?: 'desktop' | 'server';
 }): ExtensionContext {
   return {
     edition: opts.edition,
+    shape: opts.shape ?? 'server',
     dataDir: opts.dataDir,
     core: {
       async devices() {
@@ -79,11 +81,12 @@ export function makeExtensionContext(opts: {
       const client = cloud?.meros;
       if (!cloud || !client) return null;
       return {
-        run: (command, input = {}) => client.run(command, input),
-        runAsInstance: (command, input = {}) => {
+        run: (command, input = {}, options) => client.run(command, input, undefined, options),
+        runAsInstance: (command, input = {}, options) => {
           if (!cloud.instanceSession) throw new Error('This install has no link to Meros');
-          return client.run(command, input, cloud.instanceSession);
+          return client.run(command, input, cloud.instanceSession, options);
         },
+        instanceClientId: cloud.instanceSession?.clientId ?? null,
       };
     },
     onCoreEvent(event, listener) {

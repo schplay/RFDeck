@@ -147,6 +147,16 @@ describe('the edition', () => {
 });
 
 describe('Meros, for an extension', () => {
+  it('says which client this install links with, and what shape it runs in', () => {
+    const ctx = makeExtensionContext({
+      edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined, shape: 'desktop',
+      cloud: () => ({ meros: {} as any, instanceSession: { name: 'instance', clientId: 'rfdeck-desktop', scopes: [] } }),
+    });
+    expect(ctx.meros()!.instanceClientId).toBe('rfdeck-desktop');
+    expect(ctx.shape).toBe('desktop');
+    expect(makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined }).shape).toBe('server');
+  });
+
   it('is absent on an install with no Meros configuration', () => {
     const ctx = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined, cloud: () => ({ meros: null, instanceSession: null }) });
     expect(ctx.meros()).toBeNull();

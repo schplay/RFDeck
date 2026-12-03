@@ -106,10 +106,28 @@ export interface CoreReadApi {
  * core's own cloud calls. See meros-client's docs/cli.md for the commands.
  */
 export interface MerosAccess {
-  /** Run a command with no sign-in session. Input overrides the core's settings, `keys` included. */
-  run<T = any>(command: string, input?: Record<string, unknown>): Promise<T>;
+  /**
+   * Run a command. Input overrides the core's settings, `keys` included, and
+   * may name its own `session`, `client_id` and `scopes`.
+   */
+  run<T = any>(command: string, input?: Record<string, unknown>, options?: MerosRunOptions): Promise<T>;
   /** Run a command as this instance's link to Meros (session `instance`). */
-  runAsInstance<T = any>(command: string, input?: Record<string, unknown>): Promise<T>;
+  runAsInstance<T = any>(command: string, input?: Record<string, unknown>, options?: MerosRunOptions): Promise<T>;
+  /**
+   * The OAuth client this install links to Meros with: RFDeck Desktop's on the
+   * desktop app, RFDeck Server's on a server.
+   */
+  instanceClientId: string | null;
+}
+
+/** For a call that waits on a person, such as a sign-in in the browser. */
+export interface MerosRunOptions {
+  /** Longer than the default 90 seconds. */
+  timeoutMs?: number;
+  /** Stops the helper. */
+  signal?: AbortSignal;
+  /** Each line the helper writes to stderr, such as the page a loopback sign-in opened. */
+  onStderrLine?: (line: string) => void;
 }
 
 /**
@@ -136,6 +154,8 @@ export interface PinAccess {
 export interface ExtensionContext {
   core: CoreReadApi;
   edition: Edition;
+  /** What shape this install runs in: the desktop app, or a server reached from browsers. */
+  shape: 'desktop' | 'server';
   /**
    * The directory the core keeps its database in. An extension puts its own
    * database here, beside it.

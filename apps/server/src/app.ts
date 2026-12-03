@@ -60,6 +60,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<FastifyInstance
     edition, dataDir,
     devices: () => (app as any).deviceManager,
     cloud: () => (app as any).cloud,
+    shape: process.env.RFDECK_EDITION === 'desktop' ? 'desktop' : 'server',
   });
   app.decorate('edition', edition);
   app.decorate('extensions', extensions);
