@@ -54,13 +54,18 @@ function readEdition(): { productName: string } {
 
 /**
  * The extensions this build carries, from its own package manifest's
- * `rfdeckExtensions`. The core's lists none.
+ * `rfdeckExtensions`. The core's lists none. A path starting with `./` is
+ * inside the app's resources (packaged) or the app's directory (development).
  */
 function extensionList(): string[] {
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(app.getAppPath(), 'package.json'), 'utf8'));
     const list = manifest?.rfdeckExtensions;
-    return Array.isArray(list) ? list.filter((s: unknown) => typeof s === 'string') : [];
+    if (!Array.isArray(list)) return [];
+    const base = app.isPackaged ? process.resourcesPath : app.getAppPath();
+    return list
+      .filter((s: unknown): s is string => typeof s === 'string')
+      .map(s => (s.startsWith('./') ? path.join(base, s) : s));
   } catch {
     return [];
   }

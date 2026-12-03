@@ -20,6 +20,11 @@ export interface Edition {
   productName: string;
   appId: string;
   about: string;
+  /**
+   * When this build was made (YYYY-MM-DD), when the build stamps it. What a
+   * license's updates window is compared with.
+   */
+  buildDate?: string;
 }
 
 export const CORE_EDITION: Edition = {
@@ -33,7 +38,8 @@ function parse(raw: unknown): Edition | null {
   const e = raw as Partial<Edition> | null;
   if (!e || typeof e !== 'object') return null;
   if (![e.id, e.productName, e.appId, e.about].every(v => typeof v === 'string' && v.trim())) return null;
-  return { id: e.id!, productName: e.productName!, appId: e.appId!, about: e.about! };
+  const buildDate = typeof e.buildDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.buildDate) ? e.buildDate : undefined;
+  return { id: e.id!, productName: e.productName!, appId: e.appId!, about: e.about!, ...(buildDate ? { buildDate } : {}) };
 }
 
 /** The edition file: `RFDECK_EDITION_FILE`, else the core's `edition.json` at the repository root. */

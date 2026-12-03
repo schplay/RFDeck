@@ -4,6 +4,13 @@ import type { Permission, WebExtensionRegistry } from './types';
 
 export type * from './types';
 
+/**
+ * The core's request helper, carrying this browser's PIN token as every core
+ * call does. Part of what an edition's pages may use: this module is the web
+ * interface's extension surface, and nothing else in the core is.
+ */
+export { apiFetch, ApiError } from '../lib/api';
+
 /** The edition's extensions: none in the core build. */
 export const extensions: WebExtensionRegistry = registry;
 
