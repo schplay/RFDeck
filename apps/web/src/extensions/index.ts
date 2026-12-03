@@ -12,6 +12,10 @@ export type * from './types';
  */
 export { apiFetch, ApiError, submitPin, fetchAuthStatus, getToken, setToken } from '../lib/api';
 export { PinGate } from '../components/PinGate';
+// Signing a person in with Meros, as the account menu does, for an edition
+// whose users come from Meros.
+export { signInWithMeros, takeSignInReturn, signInMessage } from '../lib/signIn';
+export { claimSignIn, loadSession as loadPersonSession } from '../lib/personLink';
 
 /** The edition's extensions: none in the core build. */
 export const extensions: WebExtensionRegistry = registry;

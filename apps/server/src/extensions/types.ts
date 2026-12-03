@@ -118,6 +118,21 @@ export interface MerosAccess {
    * desktop app, RFDeck Server's on a server.
    */
   instanceClientId: string | null;
+  /**
+   * Run a command that keeps going and prints one JSON object per line, such
+   * as `instance.channel`, handing each over as it arrives.
+   */
+  stream(
+    command: string,
+    input: Record<string, unknown>,
+    onLine: (line: Record<string, unknown>) => void,
+  ): { stop: () => void; done: Promise<number> };
+}
+
+/** Who a browser's own Meros sign-in is (the core's person sign-in, `x-rfdeck-person`). */
+export interface PeopleAccess {
+  /** The person a person token names, or null when it names nobody (any more). */
+  resolve(token: string | undefined): Promise<{ sub: string; name: string | null; email: string | null } | null>;
 }
 
 /** For a call that waits on a person, such as a sign-in in the browser. */
@@ -178,6 +193,8 @@ export interface ExtensionContext {
    * `CloudLocalState`, by name.
    */
   meros(): MerosAccess | null;
+  /** People's Meros sign-ins, or null when people can't sign in here. */
+  people(): PeopleAccess | null;
   pin: PinAccess;
   /** Device manager events, such as `alert`, to listen to. Listening only. */
   onCoreEvent(event: string, listener: (...args: any[]) => void): void;

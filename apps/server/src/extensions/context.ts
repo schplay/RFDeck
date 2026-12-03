@@ -12,6 +12,7 @@ import type { MerosClient, MerosSession } from '../cloud/merosClient';
 export interface CloudSource {
   meros: MerosClient | null;
   instanceSession: MerosSession | null;
+  people?: { configured: boolean; resolve(token: string | undefined): Promise<{ sub: string; name: string | null; email: string | null } | null> } | null;
 }
 
 /** The parts of the device manager an extension context reads. */
@@ -87,6 +88,17 @@ export function makeExtensionContext(opts: {
           return client.run(command, input, cloud.instanceSession, options);
         },
         instanceClientId: cloud.instanceSession?.clientId ?? null,
+        stream: (command, input, onLine) => client.stream(command, input, onLine),
+      };
+    },
+    people() {
+      const people = opts.cloud?.()?.people;
+      if (!people || !people.configured) return null;
+      return {
+        async resolve(token) {
+          const person = await people.resolve(token);
+          return person ? { sub: person.sub, name: person.name, email: person.email } : null;
+        },
       };
     },
     onCoreEvent(event, listener) {

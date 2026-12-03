@@ -24,6 +24,9 @@ import { CORE_EDITION, readEdition } from '../edition';
 import type { RfdeckExtension } from './types';
 import { MerosClient, resolveMerosClientBinary } from '../cloud/merosClient';
 
+// Cold imports of the server modules take a few seconds on the first test.
+vi.setConfig({ testTimeout: 30_000 });
+
 /** A device manager stand-in: channels and alert events. */
 function devices() {
   const source = Object.assign(new EventEmitter(), {
@@ -157,6 +160,18 @@ describe('Meros, for an extension', () => {
     expect(makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined }).shape).toBe('server');
   });
 
+  it("tells a browser's own Meros sign-in from no sign-in", async () => {
+    const people = { configured: true, resolve: async (t: string | undefined) => (t === 'p1' ? { sub: 'u1', name: 'Pat', email: null, session: 'person-x' } : null) };
+    const ctx = makeExtensionContext({
+      edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined,
+      cloud: () => ({ meros: null, instanceSession: null, people }),
+    });
+    expect(await ctx.people()!.resolve('p1')).toEqual({ sub: 'u1', name: 'Pat', email: null });
+    expect(await ctx.people()!.resolve('other')).toBeNull();
+    const none = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined, cloud: () => ({ meros: null, instanceSession: null, people: { ...people, configured: false } }) });
+    expect(none.people()).toBeNull();
+  });
+
   it('is absent on an install with no Meros configuration', () => {
     const ctx = makeExtensionContext({ edition: CORE_EDITION, dataDir: os.tmpdir(), devices: () => undefined, cloud: () => ({ meros: null, instanceSession: null }) });
     expect(ctx.meros()).toBeNull();
@@ -179,6 +194,12 @@ describe('Meros, for an extension', () => {
       expect(await ctx.meros()!.run('server.status', { keys: keys.server })).toMatchObject({ active: false });
       // No link, so nothing can act as the instance.
       expect(() => ctx.meros()!.runAsInstance('signin.status')).toThrow(/no link/);
+
+      // A command's lines, as they arrive.
+      const lines: Record<string, unknown>[] = [];
+      const run = ctx.meros()!.stream('fake.keys', {}, line => lines.push(line));
+      expect(await run.done).toBe(0);
+      expect(lines[0]).toMatchObject({ ok: true });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

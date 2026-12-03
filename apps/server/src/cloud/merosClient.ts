@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { log } from '../logger';
@@ -213,5 +213,37 @@ export class MerosClient {
         // failing outright. Neither is something an operator can act on.
         throw new Error(`meros-client ${command} failed (${errorCode ?? `exit ${code}`}): ${message}`);
     }
+  }
+
+  /**
+   * Run a command that keeps going and prints one JSON object per line, such
+   * as `instance.channel`. Each line is handed over as it arrives; `stop()`
+   * ends the helper. `done` settles when it exits, with its exit code.
+   */
+  stream(
+    command: string,
+    input: Record<string, unknown>,
+    onLine: (line: Record<string, unknown>) => void,
+  ): { stop: () => void; done: Promise<number> } {
+    if (!fs.existsSync(this.bin)) {
+      throw new CloudLocalState('helper_missing', `The meros-client helper is not installed at ${this.bin}.`);
+    }
+    const child = spawn(this.bin, [command], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    child.stdin.end(JSON.stringify({ ...this.common, ...input }));
+    let partial = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      const lines = (partial + chunk.toString('utf8')).split(/\r?\n/);
+      partial = lines.pop() ?? '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try { onLine(JSON.parse(line)); } catch { log.debug(`[Cloud] ${command}: not JSON: ${line.slice(0, 200)}`); }
+      }
+    });
+    child.stderr.on('data', (chunk: Buffer) => log.debug(`[Cloud] ${command}: ${chunk.toString('utf8').trim()}`));
+    const done = new Promise<number>(resolve => {
+      child.on('exit', code => resolve(code ?? -1));
+      child.on('error', () => resolve(-1));
+    });
+    return { stop: () => { if (child.exitCode === null) child.kill(); }, done };
   }
 }
